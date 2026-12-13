@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Video Spoofer</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 480px;
+      margin: 40px auto;
+      padding: 0 20px;
+      color: #1f2937;
+    }
+    .card {
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      padding: 24px;
+    }
+    h2 {
+      margin-top: 0;
+    }
+    input[type="file"] {
+      display: block;
+      width: 100%;
+      margin-bottom: 10px;
+    }
+    .hint {
+      font-size: 0.85rem;
+      color: #6b7280;
+      margin-bottom: 16px;
+    }
+    button {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      font-size: 1rem;
+      color: #fff;
+      background: #2563eb;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    button:disabled {
+      background: #93c5fd;
+      cursor: not-allowed;
+    }
+    .spinner {
+      display: none;
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(255, 255, 255, 0.4);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    button.loading .spinner {
+      display: inline-block;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .status {
+      margin-top: 16px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      font-size: 0.9rem;
+      display: none;
+    }
+    .status.info {
+      display: block;
+      background: #eff6ff;
+      color: #1e40af;
+    }
+    .status.error {
+      display: block;
+      background: #fef2f2;
+      color: #991b1b;
+    }
+    .status.success {
+      display: block;
+      background: #ecfdf5;
+      color: #065f46;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Video Spoofer</h2>
+    <form id="spoofForm" method="post" enctype="multipart/form-data">
+      <input id="videoInput" type="file" name="video" accept="video/*" required>
+      <div id="fileInfo" class="hint">Max file size: 100 MB</div>
+      <button id="submitBtn" type="submit">
+        <span class="spinner" aria-hidden="true"></span>
+        <span id="btnText">Spoof</span>
+      </button>
+    </form>
+    <div id="statusBox" class="status" role="status" aria-live="polite"></div>
+  </div>
+
+  <script>
+    const MAX_MB = 100;
+    const MAX_BYTES = MAX_MB * 1024 * 1024;
+
+    const form = document.getElementById("spoofForm");
+    const videoInput = document.getElementById("videoInput");
+    const fileInfo = document.getElementById("fileInfo");
+    const submitBtn = document.getElementById("submitBtn");
+    const btnText = document.getElementById("btnText");
+    const statusBox = document.getElementById("statusBox");
+
+    let isProcessing = false;
+
+    function setStatus(type, message) {
+      statusBox.className = type ? `status ${type}` : "status";
+      statusBox.textContent = message || "";
+    }
+
+    function setLoading(loading) {
+      isProcessing = loading;
+      submitBtn.disabled = loading;
+      videoInput.disabled = loading;
+      submitBtn.classList.toggle("loading", loading);
+      btnText.textContent = loading ? "Processing..." : "Spoof";
+    }
+
+    function validateFile(file) {
+      if (!file) {
+        setStatus("error", "Please select a video file.");
+        return false;
+      }
+      if (file.size > MAX_BYTES) {
+        const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
+        setStatus("error", `File is too large (${sizeMB} MB). Maximum allowed size is ${MAX_MB} MB.`);
+        return false;
+      }
+      return true;
+    }
+
+    videoInput.addEventListener("change", () => {
+      const file = videoInput.files[0];
+      if (!file) {
+        fileInfo.textContent = `Max file size: ${MAX_MB} MB`;
+        setStatus("", "");
+        return;
+      }
+
+      const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
+      fileInfo.textContent = `Selected: ${file.name} (${sizeMB} MB)`;
+
+      if (validateFile(file)) {
+        setStatus("", "");
+        submitBtn.disabled = false;
+      } else {
+        submitBtn.disabled = true;
+      }
+    });
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (isProcessing) return;
+
+      const file = videoInput.files[0];
+      if (!validateFile(file)) return;
+
+      const formData = new FormData();
+      formData.append("video", file);
+
+      setLoading(true);
+      setStatus("info", "Uploading and processing video with FFmpeg. Please keep this tab open...");
+
+      try {
+        const response = await fetch("/", {
+          method: "POST",
+          body: formData,
+        });
+
+        if (!response.ok) {
+          if (response.status === 413) {
+            throw new Error(`File exceeds the ${MAX_MB} MB server upload limit.`);
+          }
+          const errText = await response.text();
+          throw new Error(errText || `Server error (${response.status})`);
+        }
+
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "spoofed.mp4";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+        setStatus("success", "Done! Your spoofed video download has started.");
+      } catch (err) {
+        setStatus("error", err.message || "Upload failed. Please try again.");
+      } finally {
+        setLoading(false);
+      }
+    });
+  </script>
+</body>
+</html>
