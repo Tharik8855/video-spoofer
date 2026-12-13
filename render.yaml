@@ -2,7 +2,7 @@ services:
   - type: web
     name: video-spoofer
     runtime: python
-    plan: free # change to "starter" for always-on + faster CPU
+    plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: >-
       gunicorn app:app
@@ -12,7 +12,6 @@ services:
       --timeout 300
       --graceful-timeout 60
       --access-logfile -
-    maxShutdownDelaySeconds: 120
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.8
