@@ -1,0 +1,933 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Video Spoofer</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #131a26;
+      --panel: #1a2333;
+      --border: #263248;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --success-bg: #064e3b;
+      --success-text: #a7f3d0;
+      --error-bg: #450a0a;
+      --error-text: #fecaca;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 18px 14px 48px;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .wrap { max-width: 520px; margin: 0 auto; }
+    h1 { font-size: 1.35rem; margin: 0 0 4px; }
+    .subtitle { color: var(--muted); font-size: 0.86rem; margin: 0 0 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .upload-box {
+      display: block;
+      border: 1.5px dashed var(--border);
+      background: var(--panel);
+      border-radius: 10px;
+      padding: 16px;
+      text-align: center;
+      cursor: pointer;
+      margin-bottom: 14px;
+    }
+    .upload-box input[type="file"] { display: none; }
+    .upload-title { font-weight: 600; font-size: 0.95rem; margin-bottom: 4px; }
+    .upload-hint { color: var(--muted); font-size: 0.82rem; word-break: break-word; }
+    .preset-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+    .preset-btn {
+      flex: 1;
+      min-width: 68px;
+      padding: 9px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .preset-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .preset-btn.random-btn { flex: 0 0 auto; background: #1f2937; }
+    details {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+    summary {
+      list-style: none;
+      padding: 12px 14px;
+      font-weight: 600;
+      font-size: 0.91rem;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      user-select: none;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: "+"; color: var(--muted); font-size: 1.1rem; }
+    details[open] summary::after { content: "−"; }
+    .section-body { padding: 4px 14px 14px; border-top: 1px solid var(--border); }
+    .control { margin-top: 12px; }
+    .control-header { display: flex; justify-content: space-between; font-size: 0.84rem; margin-bottom: 5px; }
+    .control-val { color: #93c5fd; font-variant-numeric: tabular-nums; font-weight: 600; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); height: 6px; }
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 12px;
+      font-size: 0.85rem;
+    }
+    .toggle-row input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+      accent-color: var(--accent);
+    }
+    .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .field-grid.three { grid-template-columns: 1fr 1fr 1fr; }
+    .field-grid.full { grid-template-columns: 1fr; }
+    select, input[type="text"], input[type="number"], input[type="datetime-local"] {
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 0.86rem;
+    }
+    label.small-lbl { display: block; font-size: 0.77rem; color: var(--muted); margin-bottom: 4px; }
+    .mini-note { font-size: 0.76rem; color: var(--muted); margin-top: 5px; }
+    .submit-btn {
+      width: 100%;
+      margin-top: 14px;
+      padding: 13px;
+      font-size: 1rem;
+      font-weight: 700;
+      color: #fff;
+      background: var(--accent);
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+    }
+    .submit-btn:hover:not(:disabled) { background: var(--accent-hover); }
+    .submit-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .spinner {
+      display: none;
+      width: 17px;
+      height: 17px;
+      border: 2.5px solid rgba(255, 255, 255, 0.35);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    .submit-btn.loading .spinner { display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .progress-wrap { display: none; margin-top: 14px; }
+    .progress-wrap.visible { display: block; }
+    .progress-track { width: 100%; height: 8px; background: var(--panel); border-radius: 99px; overflow: hidden; }
+    .progress-bar { height: 100%; width: 0%; background: var(--accent); transition: width 0.2s ease; }
+    .progress-bar.indeterminate { width: 45%; animation: slide 1.1s ease-in-out infinite; }
+    @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(240%); } }
+    .progress-label { font-size: 0.82rem; color: var(--muted); margin-top: 6px; text-align: center; }
+
+    .status { display: none; margin-top: 14px; padding: 11px 12px; border-radius: 10px; font-size: 0.86rem; line-height: 1.4; }
+    .status.error { display: block; background: var(--error-bg); color: var(--error-text); }
+    .status.success { display: block; background: var(--success-bg); color: var(--success-text); }
+
+    .summary-card {
+      display: none;
+      margin-top: 12px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 0.82rem;
+    }
+    .summary-card.visible { display: block; }
+    .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 12px; margin: 8px 0 12px; }
+    .summary-item { word-break: break-word; }
+    .summary-item span { display: block; color: var(--muted); font-size: 0.73rem; }
+    .download-btn {
+      display: block;
+      width: 100%;
+      text-align: center;
+      text-decoration: none;
+      padding: 10px;
+      border-radius: 8px;
+      background: #10b981;
+      color: #052e16;
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Video Spoofer</h1>
+    <p class="subtitle">Authentic camera filename, GPS location, time, optics, and bitstream controls.</p>
+
+    <div class="card">
+      <form id="spoofForm" method="post" enctype="multipart/form-data">
+        <input type="hidden" id="browser_tz_offset" name="browser_tz_offset" value="0">
+
+        <label class="upload-box" for="videoInput">
+          <input id="videoInput" type="file" name="video" accept="video/*" required>
+          <div class="upload-title" id="uploadTitle">Tap to choose a video</div>
+          <div class="upload-hint" id="fileInfo">MP4, MOV, MKV, WebM — Max 100 MB</div>
+        </label>
+
+        <div class="preset-row">
+          <button type="button" class="preset-btn" data-preset="light">Light</button>
+          <button type="button" class="preset-btn active" data-preset="balanced">Balanced</button>
+          <button type="button" class="preset-btn" data-preset="heavy">Heavy</button>
+          <button type="button" class="preset-btn" data-preset="custom">Custom</button>
+          <button type="button" class="preset-btn random-btn" id="randomBtn" title="Randomize">🎲</button>
+        </div>
+
+        <!-- 1. Device, Filename, Location & Time -->
+        <details open>
+          <summary>Device, Filename, Location &amp; Time</summary>
+          <div class="section-body">
+            <div class="control">
+              <label class="small-lbl" for="device_preset">Camera / Device Profile</label>
+              <select id="device_preset" name="device_preset">
+                <option value="iphone16pro">iPhone 16 Pro (iOS 18.2)</option>
+                <option value="iphone15pro">iPhone 15 Pro (iOS 17.6.1)</option>
+                <option value="iphone14">iPhone 14 (iOS 17.4.1)</option>
+                <option value="s24ultra">Samsung Galaxy S24 Ultra</option>
+                <option value="custom">Custom Device...</option>
+                <option value="strip">Strip All Device Metadata</option>
+              </select>
+            </div>
+
+            <div id="metaFields">
+              <div class="field-grid">
+                <div>
+                  <label class="small-lbl" for="meta_make">Make</label>
+                  <input id="meta_make" name="meta_make" type="text" value="Apple">
+                </div>
+                <div>
+                  <label class="small-lbl" for="meta_model">Model</label>
+                  <input id="meta_model" name="meta_model" type="text" value="iPhone 16 Pro">
+                </div>
+              </div>
+              <div class="field-grid full">
+                <div>
+                  <label class="small-lbl" for="meta_software">Software / OS Version</label>
+                  <input id="meta_software" name="meta_software" type="text" value="18.2">
+                </div>
+              </div>
+            </div>
+
+            <div class="control">
+              <label class="small-lbl" for="custom_filename">Output Filename (leave blank for auto camera name)</label>
+              <input id="custom_filename" name="custom_filename" type="text" placeholder="Auto: IMG_4821.MOV (iPhone) or 20261214_142010.mp4">
+              <div class="mini-note" id="filenamePreview">Auto name example: IMG_4821.MOV</div>
+            </div>
+
+            <label class="toggle-row">
+              <span>Use true .MOV QuickTime container for iPhone</span>
+              <input id="native_mov" name="native_mov" type="checkbox" checked>
+            </label>
+
+            <div class="control">
+              <label class="small-lbl" for="location_preset">GPS Location Tag</label>
+              <select id="location_preset" name="location_preset">
+                <option value="off">Off (No GPS coordinates)</option>
+                <option value="dublin">Dublin, Ireland</option>
+                <option value="london">London, UK</option>
+                <option value="nyc">New York, US</option>
+                <option value="la">Los Angeles, US</option>
+                <option value="miami">Miami, US</option>
+                <option value="toronto">Toronto, Canada</option>
+                <option value="dubai">Dubai, UAE</option>
+                <option value="sydney">Sydney, Australia</option>
+                <option value="custom">Custom Coordinates (Lat / Lon)...</option>
+              </select>
+            </div>
+
+            <div id="customLocFields" class="hidden">
+              <div class="field-grid three">
+                <div>
+                  <label class="small-lbl" for="custom_lat">Latitude</label>
+                  <input id="custom_lat" name="custom_lat" type="number" step="0.0001" value="53.3498">
+                </div>
+                <div>
+                  <label class="small-lbl" for="custom_lon">Longitude</label>
+                  <input id="custom_lon" name="custom_lon" type="number" step="0.0001" value="-6.2603">
+                </div>
+                <div>
+                  <label class="small-lbl" for="custom_alt">Alt (m)</label>
+                  <input id="custom_alt" name="custom_alt" type="number" step="1" value="20">
+                </div>
+              </div>
+            </div>
+
+            <label class="toggle-row" id="jitterRow">
+              <span>Add random ±300m GPS jitter (unique per clip)</span>
+              <input id="gps_jitter" name="gps_jitter" type="checkbox" checked>
+            </label>
+
+            <div class="field-grid">
+              <div>
+                <label class="small-lbl" for="time_mode">Recording Time</label>
+                <select id="time_mode" name="time_mode">
+                  <option value="recent" selected>Recent (15m–6h ago)</option>
+                  <option value="now">Right Now</option>
+                  <option value="custom">Custom Date &amp; Time</option>
+                  <option value="strip">Strip Date/Time</option>
+                </select>
+              </div>
+              <div>
+                <label class="small-lbl" for="tz_offset">Timezone</label>
+                <select id="tz_offset" name="tz_offset">
+                  <option value="auto" selected>Auto (City / Phone)</option>
+                  <option value="0">UTC / Dublin / London (00:00)</option>
+                  <option value="60">Europe / CET (+01:00)</option>
+                  <option value="-300">US Eastern (-05:00)</option>
+                  <option value="-360">US Central (-06:00)</option>
+                  <option value="-480">US Pacific (-08:00)</option>
+                  <option value="240">Dubai (+04:00)</option>
+                  <option value="660">Sydney (+11:00)</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="customTimeWrap" class="control hidden">
+              <label class="small-lbl" for="custom_datetime">Pick Date &amp; Time</label>
+              <input id="custom_datetime" name="custom_datetime" type="datetime-local">
+            </div>
+          </div>
+        </details>
+
+        <!-- 2. Visual, Grain & Lens Optics -->
+        <details>
+          <summary>Visual, Grain &amp; Lens Optics</summary>
+          <div class="section-body">
+            <div class="control">
+              <div class="control-header">
+                <label for="grain">Grain / Noise</label>
+                <span class="control-val" id="grainVal">3</span>
+              </div>
+              <input id="grain" name="grain" type="range" min="0" max="10" step="1" value="3">
+            </div>
+
+            <label class="toggle-row">
+              <span>Temporal film grain (natural flicker)</span>
+              <input id="temporal_grain" name="temporal_grain" type="checkbox" checked>
+            </label>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="vignette">Subtle Lens Vignette</label>
+                <span class="control-val" id="vignetteVal">0.15</span>
+              </div>
+              <input id="vignette" name="vignette" type="range" min="0" max="0.40" step="0.05" value="0.15">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="crop_pct">Micro-Crop</label>
+                <span class="control-val" id="cropVal">1.5%</span>
+              </div>
+              <input id="crop_pct" name="crop_pct" type="range" min="0" max="5" step="0.5" value="1.5">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="brightness">Brightness</label>
+                <span class="control-val" id="brightVal">+0.015</span>
+              </div>
+              <input id="brightness" name="brightness" type="range" min="-0.10" max="0.10" step="0.005" value="0.015">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="contrast">Contrast</label>
+                <span class="control-val" id="contrastVal">1.02</span>
+              </div>
+              <input id="contrast" name="contrast" type="range" min="0.90" max="1.15" step="0.01" value="1.02">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="saturation">Saturation</label>
+                <span class="control-val" id="satVal">1.02</span>
+              </div>
+              <input id="saturation" name="saturation" type="range" min="0.90" max="1.20" step="0.01" value="1.02">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="sharpen">Sharpen / Soften</label>
+                <span class="control-val" id="sharpenVal">+0.2</span>
+              </div>
+              <input id="sharpen" name="sharpen" type="range" min="-1.0" max="1.5" step="0.1" value="0.2">
+            </div>
+
+            <label class="toggle-row">
+              <span>Mirror / Horizontal flip</span>
+              <input id="hflip" name="hflip" type="checkbox">
+            </label>
+          </div>
+        </details>
+
+        <!-- 3. Anti-Watermark (Geometry & FPS) -->
+        <details>
+          <summary>Anti-Watermark (Geometry &amp; FPS)</summary>
+          <div class="section-body">
+            <label class="toggle-row">
+              <span>Auto-scale back to original resolution</span>
+              <input id="keep_resolution" name="keep_resolution" type="checkbox" checked>
+            </label>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="rotate_deg">Micro-Rotation (auto-zoomed)</label>
+                <span class="control-val" id="rotateVal">+0.5°</span>
+              </div>
+              <input id="rotate_deg" name="rotate_deg" type="range" min="-2.0" max="2.0" step="0.1" value="0.5">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="drift_px">Handheld Camera Drift</label>
+                <span class="control-val" id="driftVal">1 px</span>
+              </div>
+              <input id="drift_px" name="drift_px" type="range" min="0" max="4" step="1" value="1">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="resample_pct">Downscale → Upscale Resample</label>
+                <span class="control-val" id="resampleVal">90%</span>
+              </div>
+              <input id="resample_pct" name="resample_pct" type="range" min="75" max="100" step="5" value="90">
+            </div>
+
+            <div class="control">
+              <label class="small-lbl" for="target_fps">Target Frame Rate</label>
+              <select id="target_fps" name="target_fps">
+                <option value="29.97" selected>29.97 fps (iPhone NTSC)</option>
+                <option value="30">30 fps</option>
+                <option value="24">24 fps</option>
+                <option value="23.976">23.976 fps</option>
+                <option value="orig">Keep Original FPS</option>
+              </select>
+            </div>
+          </div>
+        </details>
+
+        <!-- 4. Speed, Trim & Audio -->
+        <details>
+          <summary>Speed, Trim &amp; Audio</summary>
+          <div class="section-body">
+            <div class="control">
+              <div class="control-header">
+                <label for="speed">Playback Speed</label>
+                <span class="control-val" id="speedVal">1.020x</span>
+              </div>
+              <input id="speed" name="speed" type="range" min="0.95" max="1.05" step="0.005" value="1.02">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="trim_start">Trim Start</label>
+                <span class="control-val" id="trimStartVal">0.1s</span>
+              </div>
+              <input id="trim_start" name="trim_start" type="range" min="0" max="1.0" step="0.1" value="0.1">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="trim_end">Trim End</label>
+                <span class="control-val" id="trimEndVal">0.1s</span>
+              </div>
+              <input id="trim_end" name="trim_end" type="range" min="0" max="1.0" step="0.1" value="0.1">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="audio_pitch">Audio Pitch Shift (stays in sync)</label>
+                <span class="control-val" id="pitchVal">+1.0%</span>
+              </div>
+              <input id="audio_pitch" name="audio_pitch" type="range" min="-3.0" max="3.0" step="0.5" value="1.0">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="audio_lowpass">Ultrasonic Low-Pass Cutoff</label>
+                <span class="control-val" id="lowpassVal">15 kHz</span>
+              </div>
+              <input id="audio_lowpass" name="audio_lowpass" type="range" min="12000" max="20000" step="1000" value="15000">
+            </div>
+
+            <label class="toggle-row">
+              <span>Subtle audio EQ &amp; volume nudge</span>
+              <input id="audio_tweak" name="audio_tweak" type="checkbox" checked>
+            </label>
+
+            <label class="toggle-row">
+              <span>Add subtle room-tone noise floor</span>
+              <input id="ambient_noise" name="ambient_noise" type="checkbox" checked>
+            </label>
+
+            <label class="toggle-row">
+              <span>Remove audio completely</span>
+              <input id="remove_audio" name="remove_audio" type="checkbox">
+            </label>
+          </div>
+        </details>
+
+        <!-- 5. Encoder & Bitstream -->
+        <details>
+          <summary>Encoder &amp; Bitstream Cleanup</summary>
+          <div class="section-body">
+            <label class="toggle-row">
+              <span>Strip hidden x264 encoder SEI banner</span>
+              <input id="strip_x264_sei" name="strip_x264_sei" type="checkbox" checked>
+            </label>
+
+            <label class="toggle-row">
+              <span>Clean Lavf/C2PA tags + Core Media + BT.709</span>
+              <input id="clean_container" name="clean_container" type="checkbox" checked>
+            </label>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="crf">Quality (CRF — lower is sharper)</label>
+                <span class="control-val" id="crfVal">23</span>
+              </div>
+              <input id="crf" name="crf" type="range" min="18" max="28" step="1" value="23">
+            </div>
+          </div>
+        </details>
+
+        <button id="submitBtn" class="submit-btn" type="submit">
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="btnText">Export Video</span>
+        </button>
+      </form>
+
+      <div id="progressWrap" class="progress-wrap">
+        <div class="progress-track">
+          <div id="progressBar" class="progress-bar"></div>
+        </div>
+        <div id="progressLabel" class="progress-label">Uploading... 0%</div>
+      </div>
+
+      <div id="statusBox" class="status" role="status" aria-live="polite"></div>
+
+      <div id="summaryCard" class="summary-card">
+        <strong>Export Summary</strong>
+        <div id="summaryGrid" class="summary-grid"></div>
+        <a id="downloadLink" class="download-btn" href="#" download="IMG_4821.MOV">Download Video</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const MAX_MB = 100;
+    const MAX_BYTES = MAX_MB * 1024 * 1024;
+
+    const PRESETS = {
+      light: {
+        grain: 1, temporal_grain: true, vignette: 0.0, crop_pct: 0.5,
+        brightness: 0.005, contrast: 1.01, saturation: 1.01, sharpen: 0.0, hflip: false,
+        keep_resolution: true, rotate_deg: 0.0, drift_px: 0, resample_pct: 100, target_fps: "orig",
+        speed: 1.01, trim_start: 0.0, trim_end: 0.0,
+        audio_pitch: 0.0, audio_lowpass: 16000, audio_tweak: true, ambient_noise: false, remove_audio: false,
+        strip_x264_sei: true, clean_container: true, crf: 21
+      },
+      balanced: {
+        grain: 3, temporal_grain: true, vignette: 0.15, crop_pct: 1.5,
+        brightness: 0.015, contrast: 1.02, saturation: 1.02, sharpen: 0.2, hflip: false,
+        keep_resolution: true, rotate_deg: 0.5, drift_px: 1, resample_pct: 90, target_fps: "29.97",
+        speed: 1.02, trim_start: 0.1, trim_end: 0.1,
+        audio_pitch: 1.0, audio_lowpass: 15000, audio_tweak: true, ambient_noise: true, remove_audio: false,
+        strip_x264_sei: true, clean_container: true, crf: 23
+      },
+      heavy: {
+        grain: 5, temporal_grain: true, vignette: 0.25, crop_pct: 3.0,
+        brightness: 0.02, contrast: 1.04, saturation: 1.04, sharpen: 0.4, hflip: true,
+        keep_resolution: true, rotate_deg: 1.2, drift_px: 2, resample_pct: 85, target_fps: "29.97",
+        speed: 1.035, trim_start: 0.3, trim_end: 0.3,
+        audio_pitch: -1.5, audio_lowpass: 14000, audio_tweak: true, ambient_noise: true, remove_audio: false,
+        strip_x264_sei: true, clean_container: true, crf: 24
+      }
+    };
+
+    const DEVICES = {
+      iphone16pro: { make: "Apple", model: "iPhone 16 Pro", software: "18.2" },
+      iphone15pro: { make: "Apple", model: "iPhone 15 Pro", software: "17.6.1" },
+      iphone14: { make: "Apple", model: "iPhone 14", software: "17.4.1" },
+      s24ultra: { make: "samsung", model: "SM-S928B", software: "S928BXXU3AXH7" }
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const form = $("spoofForm");
+    const videoInput = $("videoInput");
+    const submitBtn = $("submitBtn");
+    const btnText = $("btnText");
+    const statusBox = $("statusBox");
+    const progressWrap = $("progressWrap");
+    const progressBar = $("progressBar");
+    const progressLabel = $("progressLabel");
+    const summaryCard = $("summaryCard");
+    const summaryGrid = $("summaryGrid");
+    const downloadLink = $("downloadLink");
+
+    // Capture user's local timezone offset in minutes (+east, -west)
+    $("browser_tz_offset").value = String(-new Date().getTimezoneOffset());
+
+    // Pre-fill custom datetime input with 2 hours ago in local time
+    (function initCustomDateTime() {
+      const d = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      const pad = (n) => String(n).padStart(2, "0");
+      $("custom_datetime").value =
+        `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    })();
+
+    let isProcessing = false;
+    let lastBlobUrl = null;
+
+    function updateFilenamePreview() {
+      const custom = $("custom_filename").value.trim();
+      if (custom) {
+        $("filenamePreview").textContent = `Custom filename: ${custom}`;
+        return;
+      }
+      const dev = $("device_preset").value;
+      const isApple = dev !== "strip" && $("meta_make").value.trim().toLowerCase() === "apple";
+      const isSamsung = dev !== "strip" && $("meta_make").value.trim().toLowerCase() === "samsung";
+      if (isApple) {
+        const ext = $("native_mov").checked ? "MOV" : "MP4";
+        $("filenamePreview").textContent = `Auto camera name: IMG_XXXX.${ext}`;
+      } else if (isSamsung) {
+        $("filenamePreview").textContent = "Auto camera name: YYYYMMDD_HHMMSS.mp4";
+      } else {
+        $("filenamePreview").textContent = "Auto camera name: VID_YYYYMMDD_XXXX.mp4";
+      }
+    }
+
+    function updateReadouts() {
+      $("grainVal").textContent = $("grain").value;
+      const vig = parseFloat($("vignette").value);
+      $("vignetteVal").textContent = vig === 0 ? "Off" : vig.toFixed(2);
+      $("cropVal").textContent = `${parseFloat($("crop_pct").value).toFixed(1)}%`;
+      const b = parseFloat($("brightness").value);
+      $("brightVal").textContent = `${b >= 0 ? "+" : ""}${b.toFixed(3)}`;
+      $("contrastVal").textContent = parseFloat($("contrast").value).toFixed(2);
+      $("satVal").textContent = parseFloat($("saturation").value).toFixed(2);
+      const sh = parseFloat($("sharpen").value);
+      $("sharpenVal").textContent = `${sh >= 0 ? "+" : ""}${sh.toFixed(1)}`;
+
+      const rot = parseFloat($("rotate_deg").value);
+      $("rotateVal").textContent = `${rot >= 0 ? "+" : ""}${rot.toFixed(1)}°`;
+      const drift = parseInt($("drift_px").value, 10);
+      $("driftVal").textContent = drift === 0 ? "Off" : `${drift} px`;
+      const resamp = parseInt($("resample_pct").value, 10);
+      $("resampleVal").textContent = resamp === 100 ? "Off (100%)" : `${resamp}%`;
+
+      $("speedVal").textContent = `${parseFloat($("speed").value).toFixed(3)}x`;
+      $("trimStartVal").textContent = `${parseFloat($("trim_start").value).toFixed(1)}s`;
+      $("trimEndVal").textContent = `${parseFloat($("trim_end").value).toFixed(1)}s`;
+
+      const pitch = parseFloat($("audio_pitch").value);
+      $("pitchVal").textContent = `${pitch >= 0 ? "+" : ""}${pitch.toFixed(1)}%`;
+      const lp = parseInt($("audio_lowpass").value, 10);
+      $("lowpassVal").textContent = lp >= 20000 ? "Off" : `${lp / 1000} kHz`;
+      $("crfVal").textContent = $("crf").value;
+      updateFilenamePreview();
+    }
+
+    function setActivePresetButton(name) {
+      document.querySelectorAll(".preset-btn[data-preset]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.preset === name);
+      });
+    }
+
+    function applyPreset(name) {
+      const cfg = PRESETS[name];
+      if (!cfg) {
+        setActivePresetButton("custom");
+        return;
+      }
+      Object.entries(cfg).forEach(([key, val]) => {
+        const el = $(key);
+        if (!el) return;
+        if (el.type === "checkbox") el.checked = val;
+        else el.value = val;
+      });
+      updateReadouts();
+      setActivePresetButton(name);
+    }
+
+    function randStep(min, max, step) {
+      const steps = Math.floor((max - min) / step);
+      return +(min + Math.floor(Math.random() * (steps + 1)) * step).toFixed(4);
+    }
+
+    $("randomBtn").addEventListener("click", () => {
+      const sign = () => (Math.random() < 0.5 ? -1 : 1);
+      $("grain").value = randStep(2, 5, 1);
+      $("temporal_grain").checked = true;
+      $("vignette").value = randStep(0.10, 0.25, 0.05);
+      $("crop_pct").value = randStep(1.0, 3.0, 0.5);
+      $("brightness").value = randStep(-0.02, 0.025, 0.005);
+      $("contrast").value = randStep(0.98, 1.05, 0.01);
+      $("saturation").value = randStep(0.98, 1.06, 0.01);
+      $("sharpen").value = randStep(-0.1, 0.5, 0.1);
+
+      $("keep_resolution").checked = true;
+      $("rotate_deg").value = +(sign() * randStep(0.4, 1.2, 0.1)).toFixed(1);
+      $("drift_px").value = randStep(1, 2, 1);
+      $("resample_pct").value = randStep(85, 95, 5);
+      $("target_fps").value = Math.random() < 0.7 ? "29.97" : "30";
+
+      $("speed").value = randStep(0.98, 1.035, 0.005);
+      $("trim_start").value = randStep(0.1, 0.3, 0.1);
+      $("trim_end").value = randStep(0.1, 0.3, 0.1);
+      $("audio_pitch").value = +(sign() * randStep(0.5, 1.5, 0.5)).toFixed(1);
+      $("audio_lowpass").value = randStep(14000, 16000, 1000);
+      $("audio_tweak").checked = true;
+      $("ambient_noise").checked = true;
+      $("strip_x264_sei").checked = true;
+      $("clean_container").checked = true;
+      $("crf").value = randStep(21, 24, 1);
+      updateReadouts();
+      setActivePresetButton("custom");
+    });
+
+    document.querySelectorAll(".preset-btn[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
+    });
+
+    form.querySelectorAll('input[type="range"], input[type="checkbox"], select').forEach((el) => {
+      if (["device_preset", "location_preset", "time_mode", "tz_offset", "native_mov", "gps_jitter"].includes(el.id)) return;
+      el.addEventListener("input", () => {
+        updateReadouts();
+        setActivePresetButton("custom");
+      });
+    });
+
+    $("device_preset").addEventListener("change", () => {
+      const val = $("device_preset").value;
+      const metaFields = $("metaFields");
+      if (val === "strip") {
+        metaFields.classList.add("hidden");
+      } else {
+        metaFields.classList.remove("hidden");
+        if (DEVICES[val]) {
+          $("meta_make").value = DEVICES[val].make;
+          $("meta_model").value = DEVICES[val].model;
+          $("meta_software").value = DEVICES[val].software;
+        }
+      }
+      updateFilenamePreview();
+    });
+
+    $("meta_make").addEventListener("input", updateFilenamePreview);
+    $("native_mov").addEventListener("change", updateFilenamePreview);
+    $("custom_filename").addEventListener("input", updateFilenamePreview);
+
+    function syncLocationUI() {
+      const loc = $("location_preset").value;
+      $("customLocFields").classList.toggle("hidden", loc !== "custom");
+      $("jitterRow").classList.toggle("hidden", loc === "off");
+    }
+    $("location_preset").addEventListener("change", syncLocationUI);
+    syncLocationUI();
+
+    function syncTimeUI() {
+      const mode = $("time_mode").value;
+      $("customTimeWrap").classList.toggle("hidden", mode !== "custom");
+    }
+    $("time_mode").addEventListener("change", syncTimeUI);
+    syncTimeUI();
+
+    function setStatus(type, msg) {
+      statusBox.className = type ? `status ${type}` : "status";
+      statusBox.textContent = msg || "";
+    }
+
+    function setLoading(loading) {
+      isProcessing = loading;
+      submitBtn.disabled = loading;
+      submitBtn.classList.toggle("loading", loading);
+      btnText.textContent = loading ? "Working..." : "Export Video";
+      form.querySelectorAll("input, select, button").forEach((el) => {
+        if (el !== submitBtn) el.disabled = loading;
+      });
+    }
+
+    function validateFile(file) {
+      if (!file) {
+        setStatus("error", "Please select a video file first.");
+        return false;
+      }
+      if (file.size > MAX_BYTES) {
+        const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
+        setStatus("error", `File is too large (${sizeMB} MB). Max allowed is ${MAX_MB} MB.`);
+        return false;
+      }
+      return true;
+    }
+
+    videoInput.addEventListener("change", () => {
+      const file = videoInput.files[0];
+      if (!file) {
+        $("uploadTitle").textContent = "Tap to choose a video";
+        $("fileInfo").textContent = `MP4, MOV, MKV, WebM — Max ${MAX_MB} MB`;
+        setStatus("", "");
+        return;
+      }
+      const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
+      $("uploadTitle").textContent = file.name;
+      $("fileInfo").textContent = `${sizeMB} MB selected`;
+      submitBtn.disabled = !validateFile(file);
+      if (file.size <= MAX_BYTES) setStatus("", "");
+    });
+
+    function renderSummary(s) {
+      const rows = [
+        ["Filename", s.filename],
+        ["Device", s.device],
+        ["GPS Location", s.location],
+        ["Recorded Time", s.recorded],
+        ["Geometry", s.geometry],
+        ["Resample & Size", s.resample],
+        ["Grain & Optics", s.grain],
+        ["Speed & FPS", s.fps_speed],
+        ["Audio", s.audio],
+        ["Container", `${s.container} (${s.size_mb} MB)`],
+      ];
+      summaryGrid.textContent = "";
+      rows.forEach(([k, v]) => {
+        const item = document.createElement("div");
+        item.className = "summary-item";
+        const label = document.createElement("span");
+        label.textContent = k;
+        item.appendChild(label);
+        item.appendChild(document.createTextNode(String(v)));
+        summaryGrid.appendChild(item);
+      });
+      summaryCard.classList.add("visible");
+    }
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (isProcessing) return;
+
+      const file = videoInput.files[0];
+      if (!validateFile(file)) return;
+
+      const formData = new FormData(form);
+
+      if (lastBlobUrl) {
+        URL.revokeObjectURL(lastBlobUrl);
+        lastBlobUrl = null;
+      }
+      summaryCard.classList.remove("visible");
+      setStatus("", "");
+      setLoading(true);
+
+      progressWrap.classList.add("visible");
+      progressBar.classList.remove("indeterminate");
+      progressBar.style.width = "0%";
+      progressLabel.textContent = "Uploading... 0%";
+
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/", true);
+      xhr.responseType = "blob";
+
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) {
+          const pct = Math.round((e.loaded / e.total) * 100);
+          progressBar.style.width = `${pct}%`;
+          if (pct < 100) {
+            progressLabel.textContent = `Uploading... ${pct}%`;
+          } else {
+            progressBar.classList.add("indeterminate");
+            progressLabel.textContent = "Processing video with FFmpeg... keep this tab open";
+          }
+        }
+      };
+
+      xhr.onload = async () => {
+        progressWrap.classList.remove("visible");
+        setLoading(false);
+
+        if (xhr.status === 200) {
+          const blob = xhr.response;
+          const filename = xhr.getResponseHeader("X-Download-Filename") || "IMG_4821.MOV";
+          lastBlobUrl = URL.createObjectURL(blob);
+          downloadLink.href = lastBlobUrl;
+          downloadLink.download = filename;
+          downloadLink.textContent = `Download ${filename}`;
+
+          const tempLink = document.createElement("a");
+          tempLink.href = lastBlobUrl;
+          tempLink.download = filename;
+          document.body.appendChild(tempLink);
+          tempLink.click();
+          tempLink.remove();
+
+          setStatus("success", `Done! Saved as ${filename}. Tap the green button below if Safari didn't auto-save.`);
+
+          const header = xhr.getResponseHeader("X-Applied-Settings");
+          if (header) {
+            try { renderSummary(JSON.parse(header)); } catch (_) {}
+          }
+        } else {
+          let errMsg = `Server error (${xhr.status})`;
+          if (xhr.status === 413) {
+            errMsg = `File exceeds the ${MAX_MB} MB upload limit.`;
+          } else if (xhr.response instanceof Blob) {
+            const text = await xhr.response.text();
+            if (text) errMsg = text;
+          }
+          setStatus("error", errMsg);
+        }
+      };
+
+      xhr.onerror = () => {
+        progressWrap.classList.remove("visible");
+        setLoading(false);
+        setStatus("error", "Network error or timeout. Try a shorter clip or disable Resample/Rotation.");
+      };
+
+      xhr.send(formData);
+    });
+
+    updateReadouts();
+  </script>
+</body>
+</html>
