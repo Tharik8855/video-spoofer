@@ -1,0 +1,2151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Video Spoofer</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #131a26;
+      --panel: #1a2333;
+      --border: #263248;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --purple: #7c3aed;
+      --purple-hover: #6d28d9;
+      --tg: #229ed9;
+      --success-bg: #064e3b;
+      --success-text: #a7f3d0;
+      --error-bg: #450a0a;
+      --error-text: #fecaca;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 18px 14px 56px;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .wrap { max-width: 540px; margin: 0 auto; }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    h1 { font-size: 1.35rem; margin: 0 0 3px; }
+    .subtitle { color: var(--muted); font-size: 0.83rem; margin: 0; }
+    .lock-btn {
+      flex-shrink: 0;
+      padding: 7px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .pin-banner {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fde68a;
+      border-radius: 9px;
+      padding: 8px 11px;
+      font-size: 0.77rem;
+      margin-bottom: 12px;
+      line-height: 1.4;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .upload-box {
+      display: block;
+      border: 1.5px dashed var(--border);
+      background: var(--panel);
+      border-radius: 10px;
+      padding: 16px;
+      text-align: center;
+      cursor: pointer;
+      margin-bottom: 10px;
+    }
+    .upload-box input[type="file"] { display: none; }
+    .upload-title { font-weight: 600; font-size: 0.95rem; margin-bottom: 4px; }
+    .upload-hint { color: var(--muted); font-size: 0.81rem; word-break: break-word; }
+
+    .file-queue {
+      display: none;
+      background: #0e1522;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 10px;
+      margin-bottom: 12px;
+    }
+    .file-queue.visible { display: block; }
+    .file-queue-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .clear-files-btn {
+      background: none;
+      border: none;
+      color: #f87171;
+      font-size: 0.75rem;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 0;
+    }
+    .file-chip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: var(--panel);
+      font-size: 0.8rem;
+      margin-bottom: 5px;
+    }
+    .file-chip:last-child { margin-bottom: 0; }
+    .file-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+    .file-chip-size { color: var(--muted); font-size: 0.74rem; flex-shrink: 0; }
+    .file-chip-rm { background: none; border: none; color: #9ca3af; font-size: 1rem; line-height: 1; cursor: pointer; padding: 0 2px; }
+
+    .mode-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: #0d131f;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 4px;
+      margin-bottom: 14px;
+    }
+    .mode-tab {
+      padding: 10px 8px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .mode-tab.active { background: var(--accent); color: #fff; }
+    .mode-tab.active.batch-tab { background: var(--purple); }
+
+    .batch-box {
+      background: linear-gradient(180deg, rgba(124, 58, 237, 0.14), rgba(26, 35, 51, 0.9));
+      border: 1px solid rgba(139, 92, 246, 0.45);
+      border-radius: 11px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .batch-title { font-weight: 700; font-size: 0.94rem; margin: 0 0 4px; }
+    .batch-desc { color: #c4b5fd; font-size: 0.78rem; margin: 0 0 12px; line-height: 1.4; }
+    .pill-row { display: flex; gap: 6px; margin-top: 6px; }
+    .pill-btn {
+      flex: 1;
+      padding: 8px 6px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .pill-btn.active { background: var(--purple); border-color: #a78bfa; color: #fff; }
+
+    .donor-panel {
+      background: linear-gradient(180deg, rgba(245, 158, 11, 0.12), rgba(26, 35, 51, 0.94));
+      border: 1px solid rgba(245, 158, 11, 0.42);
+      border-radius: 10px;
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+    .donor-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .donor-pick-btn {
+      flex: 1;
+      text-align: center;
+      padding: 9px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(245, 158, 11, 0.55);
+      background: rgba(245, 158, 11, 0.16);
+      color: #fde68a;
+      font-weight: 700;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+    .donor-pick-btn input[type="file"] { display: none; }
+    .donor-clear-btn {
+      flex: 0 0 auto;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: #fca5a5;
+      font-weight: 700;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .donor-msg { margin-top: 7px; font-size: 0.78rem; display: none; line-height: 1.35; }
+    .donor-msg.ok { display: block; color: #6ee7b7; }
+    .donor-msg.err { display: block; color: #fecaca; }
+
+    .tg-panel {
+      background: linear-gradient(180deg, rgba(34, 158, 217, 0.12), rgba(26, 35, 51, 0.92));
+      border: 1px solid rgba(34, 158, 217, 0.4);
+      border-radius: 10px;
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+    .status-pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 99px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      margin-left: 6px;
+    }
+    .status-pill.ready { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+    .status-pill.off { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
+    .tg-test-btn {
+      margin-top: 10px;
+      width: 100%;
+      padding: 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(34, 158, 217, 0.55);
+      background: rgba(34, 158, 217, 0.16);
+      color: #bae6fd;
+      font-weight: 700;
+      font-size: 0.83rem;
+      cursor: pointer;
+    }
+    .tg-test-msg { margin-top: 7px; font-size: 0.78rem; display: none; }
+    .tg-test-msg.ok { display: block; color: #6ee7b7; }
+    .tg-test-msg.err { display: block; color: #fecaca; }
+
+    .physics-panel {
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.10), rgba(26, 35, 51, 0.94));
+      border: 1px solid rgba(16, 185, 129, 0.38);
+      border-radius: 10px;
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+    .new-pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 99px;
+      font-size: 0.67rem;
+      font-weight: 800;
+      margin-left: 6px;
+      background: rgba(16, 185, 129, 0.22);
+      color: #6ee7b7;
+      text-transform: uppercase;
+    }
+
+    .preset-row { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 14px; }
+    .preset-btn {
+      flex: 1;
+      min-width: 60px;
+      padding: 9px 7px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .preset-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .preset-btn.ultra-btn.active { background: #059669; border-color: #10b981; }
+    .preset-btn.random-btn { flex: 0 0 auto; padding: 9px 11px; background: #1f2937; }
+
+    details {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+    summary {
+      list-style: none;
+      padding: 12px 14px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      user-select: none;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: "+"; color: var(--muted); font-size: 1.1rem; }
+    details[open] summary::after { content: "−"; }
+    .section-body { padding: 4px 14px 14px; border-top: 1px solid var(--border); }
+    .control { margin-top: 12px; }
+    .control-header { display: flex; justify-content: space-between; font-size: 0.84rem; margin-bottom: 5px; }
+    .control-val { color: #93c5fd; font-variant-numeric: tabular-nums; font-weight: 600; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); height: 6px; }
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 12px;
+      font-size: 0.84rem;
+    }
+    .toggle-row input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+      accent-color: var(--accent);
+    }
+    .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .field-grid.three { grid-template-columns: 1fr 1fr 1fr; }
+    .field-grid.full { grid-template-columns: 1fr; }
+    select, input[type="text"], input[type="password"], input[type="number"], input[type="datetime-local"] {
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 0.86rem;
+    }
+    label.small-lbl { display: block; font-size: 0.77rem; color: var(--muted); margin-bottom: 4px; }
+    .mini-note { font-size: 0.75rem; color: var(--muted); margin-top: 5px; line-height: 1.35; }
+    .mini-note.warn {
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-weight: 600;
+    }
+
+    .submit-btn {
+      width: 100%;
+      margin-top: 14px;
+      padding: 13px;
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: #fff;
+      background: var(--accent);
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+    }
+    .submit-btn:hover:not(:disabled) { background: var(--accent-hover); }
+    .submit-btn.batch-submit { background: var(--purple); }
+    .submit-btn.batch-submit:hover:not(:disabled) { background: var(--purple-hover); }
+    .submit-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .spinner {
+      display: none;
+      width: 17px;
+      height: 17px;
+      border: 2.5px solid rgba(255, 255, 255, 0.35);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    .submit-btn.loading .spinner { display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .progress-wrap { display: none; margin-top: 14px; }
+    .progress-wrap.visible { display: block; }
+    .progress-track { width: 100%; height: 8px; background: var(--panel); border-radius: 99px; overflow: hidden; }
+    .progress-bar { height: 100%; width: 0%; background: var(--accent); transition: width 0.25s ease; }
+    .progress-bar.purple { background: var(--purple); }
+    .progress-bar.indeterminate { width: 45%; animation: slide 1.1s ease-in-out infinite; }
+    @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(240%); } }
+    .progress-label { font-size: 0.81rem; color: var(--muted); margin-top: 6px; text-align: center; }
+
+    .status { display: none; margin-top: 14px; padding: 11px 12px; border-radius: 10px; font-size: 0.84rem; line-height: 1.4; }
+    .status.error { display: block; background: var(--error-bg); color: var(--error-text); }
+    .status.success { display: block; background: var(--success-bg); color: var(--success-text); }
+
+    .results-area { display: none; margin-top: 14px; }
+    .results-area.visible { display: block; }
+    .clip-group {
+      border: 1px solid var(--border);
+      background: #0e1522;
+      border-radius: 11px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .clip-group-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 9px;
+    }
+    .clip-group-title {
+      font-weight: 700;
+      font-size: 0.88rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .zip-btn {
+      display: none;
+      flex-shrink: 0;
+      text-decoration: none;
+      padding: 6px 10px;
+      border-radius: 7px;
+      background: #10b981;
+      color: #052e16;
+      font-weight: 800;
+      font-size: 0.77rem;
+    }
+    .zip-btn.visible { display: inline-block; }
+    .variant-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 11px;
+      margin-bottom: 8px;
+    }
+    .variant-card:last-child { margin-bottom: 0; }
+    .variant-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 5px;
+    }
+    .variant-name { font-weight: 700; font-size: 0.87rem; word-break: break-all; }
+    .badges { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 99px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+    }
+    .badge.mirrored { background: rgba(139, 92, 246, 0.25); color: #ddd6fe; border: 1px solid rgba(167, 139, 250, 0.5); }
+    .badge.normal { background: rgba(59, 130, 246, 0.18); color: #bfdbfe; border: 1px solid rgba(96, 165, 250, 0.35); }
+    .badge.clean-ok { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.45); }
+    .badge.donor-ok { background: rgba(245, 158, 11, 0.22); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.5); }
+    .badge.tg-ok { background: rgba(34, 158, 217, 0.22); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.45); }
+    .badge.tg-err { background: rgba(239, 68, 68, 0.2); color: #fecaca; border: 1px solid rgba(248, 113, 113, 0.45); }
+    .variant-meta { font-size: 0.75rem; color: var(--muted); line-height: 1.42; margin-bottom: 8px; }
+    .variant-actions { display: flex; gap: 6px; }
+    .variant-dl {
+      flex: 1;
+      text-align: center;
+      text-decoration: none;
+      padding: 8px;
+      border-radius: 7px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #e2e8f0;
+      font-weight: 700;
+      font-size: 0.8rem;
+    }
+    .variant-tg-btn {
+      flex: 0 0 auto;
+      padding: 8px 11px;
+      border-radius: 7px;
+      background: rgba(34, 158, 217, 0.16);
+      border: 1px solid rgba(34, 158, 217, 0.45);
+      color: #bae6fd;
+      font-weight: 700;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .variant-tg-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div>
+        <h1>Video Spoofer</h1>
+        <p class="subtitle">iPhone .MOV forensics (600/sideways/48kHz/mebx) + anti-AI camera physics.</p>
+      </div>
+      {% if pin_enabled %}
+      <a class="lock-btn" href="/logout">🔒 Lock</a>
+      {% endif %}
+    </div>
+
+    {% if not pin_enabled %}
+    <div class="pin-banner">
+      🔓 <strong>PIN Lock is off.</strong> Add an <code>APP_PIN</code> environment variable in Render to lock this URL.
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <form id="spoofForm" method="post" enctype="multipart/form-data">
+        <input type="hidden" id="browser_tz_offset" name="browser_tz_offset" value="0">
+
+        <label class="upload-box" for="videoInput">
+          <input id="videoInput" type="file" name="video" accept="video/*" multiple>
+          <div class="upload-title" id="uploadTitle">Tap to choose 1 or more videos</div>
+          <div class="upload-hint" id="fileInfo">Select multiple clips from Photos — Max 100 MB per clip</div>
+        </label>
+
+        <div id="fileQueue" class="file-queue">
+          <div class="file-queue-head">
+            <span id="queueSummary">0 videos queued</span>
+            <button type="button" class="clear-files-btn" id="clearFilesBtn">Clear all</button>
+          </div>
+          <div id="fileQueueList"></div>
+        </div>
+
+        <!-- Mode Switcher -->
+        <div class="mode-tabs">
+          <button type="button" class="mode-tab batch-tab active" id="tabBatch">🎲 Batch Randomize</button>
+          <button type="button" class="mode-tab" id="tabSingle">🎛️ Single Custom</button>
+        </div>
+
+        <!-- BATCH RANDOMIZE PANEL -->
+        <div id="batchPanel" class="batch-box">
+          <div class="batch-title">Auto-Generate Unique iPhone-Grade Videos</div>
+          <div class="batch-desc">
+            QuickTime <code>.MOV</code> (`qt  `, timescale <code>600</code>, sideways <code>1920×1080</code> + <code>-90°</code> flag, <code>48 kHz/192k</code> audio, lens/UUID tags, 0 <code>Lavf/Lavc/x264</code> leaks, optional Apple <code>mebx</code> tracks) + randomized anti-AI camera physics.
+          </div>
+
+          <label class="small-lbl">Unique videos per source clip</label>
+          <div class="pill-row" id="countPills">
+            <button type="button" class="pill-btn" data-count="3">3</button>
+            <button type="button" class="pill-btn active" data-count="5">5</button>
+            <button type="button" class="pill-btn" data-count="7">7</button>
+            <button type="button" class="pill-btn" data-count="10">10</button>
+          </div>
+
+          <div class="field-grid">
+            <div>
+              <label class="small-lbl" for="batch_count">Variants Per Clip (1–10)</label>
+              <input id="batch_count" name="batch_count" type="number" min="1" max="10" value="5">
+            </div>
+            <div>
+              <label class="small-lbl" for="batch_mirrored">Mirrored Included</label>
+              <input id="batch_mirrored" name="batch_mirrored" type="number" min="0" max="5" value="2">
+            </div>
+          </div>
+
+          <div class="control">
+            <label class="small-lbl" for="batch_intensity">AI-Hide Strength (Camera Physics + Grain)</label>
+            <select id="batch_intensity" name="batch_intensity">
+              <option value="crisp" selected>✨ Crisp / Original Quality (Zero blur, Grain 2–4, CRF 18–19 — recommended)</option>
+              <option value="stealth">Stealth (Sharp — Grain 3–6, 95–100% scale, CRF 19–20)</option>
+              <option value="balanced">Balanced AI-Hide (Grain 5–8, mild shutter/CA, CRF 19–21)</option>
+              <option value="max">Max Anti-AI (Stronger grain 9–13 + optics for tough detectors)</option>
+            </select>
+          </div>
+
+          <label class="toggle-row">
+            <span>Mix iPhone &amp; Samsung models across variants</span>
+            <input id="mix_devices" name="mix_devices" type="checkbox">
+          </label>
+        </div>
+
+        <!-- SINGLE MODE PRESET BAR -->
+        <div id="singlePresetBar" class="preset-row hidden">
+          <button type="button" class="preset-btn active" data-preset="crisp">✨ Crisp</button>
+          <button type="button" class="preset-btn" data-preset="balanced">Balanced</button>
+          <button type="button" class="preset-btn ultra-btn" data-preset="ultra">Max AI-Hide</button>
+          <button type="button" class="preset-btn" data-preset="custom">Custom</button>
+          <button type="button" class="preset-btn random-btn" id="randomBtn" title="Randomize Sliders">🎲</button>
+        </div>
+
+        <!-- DONOR IPHONE .MOV (APPLE MEBX TIMED METADATA GRAFTING) -->
+        <details class="donor-panel">
+          <summary>
+            <span>
+              🍏 Apple Donor <code>mebx</code> Metadata Tracks
+              <span id="donorPill" class="status-pill {{ 'ready' if donor_ready else 'off' }}">
+                {% if donor_ready %}{{ donor_tracks }} tracks ({{ donor_duration }}s){% else %}Optional{% endif %}
+              </span>
+            </span>
+          </summary>
+          <div class="section-body">
+            <label class="toggle-row">
+              <span>Graft genuine Apple <code>Core Media Metadata</code> tracks into .MOV</span>
+              <input id="graft_donor" name="graft_donor" type="checkbox" checked>
+            </label>
+            <div class="mini-note">
+              Copies real live iPhone camera tracks (face-detection, maker note, segment ID, UUID) trimmed to your clip length. Record a fresh 20–30s clip in iPhone Camera app (with a person/face visible for face-track data) and upload it once below—or commit it to your GitHub repo as <code>donor.mov</code> for permanent use.
+            </div>
+            <div class="donor-actions">
+              <label class="donor-pick-btn" for="donorInput">
+                <input id="donorInput" type="file" accept="video/quicktime,.mov,video/*">
+                <span id="donorBtnText">📤 Upload Donor iPhone .MOV</span>
+              </label>
+              <button type="button" class="donor-clear-btn" id="donorClearBtn">Clear</button>
+            </div>
+            <div id="donorMsg" class="donor-msg{% if donor_ready %} ok{% endif %}">
+              {% if donor_ready %}Active donor ({{ donor_source }}): {{ donor_tracks }} Apple mebx tracks, {{ donor_duration }}s max length.{% endif %}
+            </div>
+          </div>
+        </details>
+
+        <!-- TELEGRAM AUTO-DELIVERY -->
+        <details class="tg-panel" {% if not tg_env_ready %}open{% endif %}>
+          <summary>
+            <span>
+              ✈️ Telegram Auto-Delivery
+              {% if tg_env_ready %}
+              <span class="status-pill ready">Env Ready</span>
+              {% else %}
+              <span class="status-pill off">Optional</span>
+              {% endif %}
+            </span>
+          </summary>
+          <div class="section-body">
+            <label class="toggle-row">
+              <span>Auto-send each finished video as uncompressed file</span>
+              <input id="tg_send" name="tg_send" type="checkbox" {% if tg_env_ready %}checked{% endif %}>
+            </label>
+            <div class="mini-note">
+              Sends via <code>sendDocument</code> (no re-compression, keeps .MOV, filename, GPS &amp; tags intact; max 50 MB/file).
+            </div>
+
+            <div class="field-grid full" style="margin-top: 10px;">
+              <div>
+                <label class="small-lbl" for="tg_token">
+                  Bot Token {% if tg_env_ready %}(saved in Render Env — leave blank to use it){% else %}(from @BotFather){% endif %}
+                </label>
+                <input id="tg_token" name="tg_token" type="password" placeholder="{% if tg_env_ready %}Using TELEGRAM_BOT_TOKEN from Render{% else %}123456:ABC-DEF...{% endif %}">
+              </div>
+              <div>
+                <label class="small-lbl" for="tg_chat_id">
+                  Chat ID {% if tg_env_ready %}(saved in Render Env — leave blank to use it){% else %}(from @userinfobot){% endif %}
+                </label>
+                <input id="tg_chat_id" name="tg_chat_id" type="text" placeholder="{% if tg_env_ready %}Using TELEGRAM_CHAT_ID from Render{% else %}e.g. 582910482{% endif %}">
+              </div>
+            </div>
+
+            <button type="button" class="tg-test-btn" id="tgTestBtn">✈️ Send Test Message to Telegram</button>
+            <div id="tgTestMsg" class="tg-test-msg"></div>
+          </div>
+        </details>
+
+        <!-- CAMERA PHYSICS & MOBILE COMPRESSION -->
+        <details class="physics-panel" id="secPhysics">
+          <summary>
+            <span>📷 Camera Physics &amp; Mobile Compression <span class="new-pill">Anti-AI</span></span>
+          </summary>
+          <div class="section-body">
+            <div class="mini-note" style="margin-top: 8px;">
+              Targets pixel-level AI detectors (Sightengine / Hive) by simulating real phone shutter exposure, lens glass, RGB dispersion, and mobile codec texture.
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="shutter_blur">Shutter Motion Blur (tmix prev-frame blend)</label>
+                <span class="control-val" id="shutterVal">Off</span>
+              </div>
+              <input id="shutter_blur" name="shutter_blur" type="range" min="0" max="0.40" step="0.02" value="0">
+            </div>
+
+            <div class="control">
+              <label class="small-lbl" for="chroma_shift">Chromatic Aberration (RGB Channel Shift)</label>
+              <select id="chroma_shift" name="chroma_shift">
+                <option value="0" selected>Off (Sharpest — recommended)</option>
+                <option value="1">Subtle 1 px (Real Phone Lens)</option>
+                <option value="2">Strong 2 px (Aggressive Anti-Detector)</option>
+              </select>
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="lens_curve">Wide-Angle Lens Barrel Curve (auto-cropped)</label>
+                <span class="control-val" id="lensVal">Off</span>
+              </div>
+              <input id="lens_curve" name="lens_curve" type="range" min="0" max="0.035" step="0.005" value="0">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="split_tone">Smart HDR Split-Tone (Cool Shadows / Warm Highlights)</label>
+                <span class="control-val" id="splitVal">0.010</span>
+              </div>
+              <input id="split_tone" name="split_tone" type="range" min="0" max="0.08" step="0.005" value="0.01">
+            </div>
+
+            <div class="control">
+              <label class="small-lbl" for="bitrate_cap">Bitrate Profile (iPhone Camera vs. Social Re-Share)</label>
+              <select id="bitrate_cap" name="bitrate_cap">
+                <option value="crf_hq" selected>✨ Native iPhone Bitrate (HEVC ≤8.5M / H.264 ~16M — sharpest)</option>
+                <option value="crf_unlim">Near-Lossless Pure CRF (Zero bitrate cap)</option>
+                <option value="iphone_7m">~7.2 Mbps Target — iPhone 1080p 30fps HEVC</option>
+                <option value="iphone_11m">~11 Mbps Target — iPhone 60fps / H.264</option>
+                <option value="3500k">3.5 Mbps Cap — Crisp Social Upload</option>
+                <option value="2500k">2.5 Mbps Cap — Standard Social Re-Share</option>
+                <option value="1800k">1.8 Mbps Cap — Heavy Re-Share (softest)</option>
+              </select>
+            </div>
+          </div>
+        </details>
+
+        <!-- 1. Device, .MOV Container, Codec, Location & Time -->
+        <details>
+          <summary>Device, iPhone .MOV, Lens, Location &amp; Time</summary>
+          <div class="section-body">
+            <div class="control">
+              <label class="small-lbl" for="device_preset">Camera / Device Profile (with matching Apple Lens)</label>
+              <select id="device_preset" name="device_preset">
+                <option value="iphone17pro">iPhone 17 Pro (6.765mm f/1.78, 24mm — iOS 26–27)</option>
+                <option value="iphone16pro" selected>iPhone 16 Pro (6.765mm f/1.78, 24mm — iOS 18–27)</option>
+                <option value="iphone15pro">iPhone 15 Pro (6.765mm f/1.78, 24mm — iOS 17–27)</option>
+                <option value="iphone14">iPhone 14 (5.7mm f/1.5, 26mm — iOS 16–27)</option>
+                <option value="iphone13pro">iPhone 13 Pro (5.7mm f/1.5, 26mm — iOS 15–27)</option>
+                <option value="iphone13">iPhone 13 (5.1mm f/1.6, 26mm — iOS 15–27)</option>
+                <option value="iphone12promax">iPhone 12 Pro Max (5.1mm f/1.6, 26mm — iOS 14–27)</option>
+                <option value="iphone12pro">iPhone 12 Pro (4.2mm f/1.6, 26mm — iOS 14–27)</option>
+                <option value="iphone12">iPhone 12 (4.2mm f/1.6, 26mm — iOS 14–27)</option>
+                <option value="iphone12front">iPhone 12 Front Cam (2.71mm f/2.2, 25mm — iOS 14–27)</option>
+                <option value="s24ultra">Samsung Galaxy S24 Ultra</option>
+                <option value="custom">Custom Device...</option>
+                <option value="strip">Strip All Device Metadata</option>
+              </select>
+            </div>
+
+            <div id="metaFields">
+              <div class="field-grid">
+                <div>
+                  <label class="small-lbl" for="meta_make">Make</label>
+                  <input id="meta_make" name="meta_make" type="text" value="Apple">
+                </div>
+                <div>
+                  <label class="small-lbl" for="meta_model">Model</label>
+                  <input id="meta_model" name="meta_model" type="text" value="iPhone 16 Pro">
+                </div>
+              </div>
+              <div class="control">
+                <label class="small-lbl" for="ios_select">Software / iOS Version (compatible with selected model)</label>
+                <select id="ios_select">
+                  <option value="27.2.1" selected>iOS 27.2.1 (Latest — Nov/Dec 2026)</option>
+                  <option value="27.2">iOS 27.2 (Oct 2026)</option>
+                  <option value="27.1">iOS 27.1 (Oct 2026)</option>
+                  <option value="27.0.1">iOS 27.0.1 (Sep 2026)</option>
+                  <option value="26.7.2">iOS 26.7.2 (Latest iOS 26 Branch)</option>
+                  <option value="26.6.1">iOS 26.6.1 (Mid 2026)</option>
+                  <option value="__custom__">Custom version...</option>
+                </select>
+              </div>
+              <div id="customSoftwareWrap" class="field-grid full hidden">
+                <div>
+                  <label class="small-lbl" for="meta_software">Custom OS Version String</label>
+                  <input id="meta_software" name="meta_software" type="text" value="27.2.1">
+                </div>
+              </div>
+            </div>
+
+            <div class="control">
+              <label class="small-lbl" for="video_codec">Video Codec</label>
+              <select id="video_codec" name="video_codec">
+                {% if hevc_available %}
+                <option value="hevc" selected>HEVC (hvc1 → "HEVC") — Native iPhone 16 Pro default</option>
+                <option value="h264">H.264 (avc1 → "H.264") — 3× faster for large batches</option>
+                {% else %}
+                <option value="h264" selected>H.264 (avc1 → "H.264")</option>
+                {% endif %}
+              </select>
+            </div>
+
+            <div class="control" id="customNameWrap">
+              <label class="small-lbl" for="custom_filename">Output Filename (Single mode — blank = auto)</label>
+              <input id="custom_filename" name="custom_filename" type="text" placeholder="Auto: IMG_4821.MOV">
+              <div class="mini-note" id="filenamePreview">Auto camera name: IMG_XXXX.MOV</div>
+            </div>
+
+            <label class="toggle-row">
+              <span>True QuickTime .MOV (qt  , timescale 600, moov@end, vendor=appl)</span>
+              <input id="native_mov" name="native_mov" type="checkbox" checked>
+            </label>
+
+            <label class="toggle-row">
+              <span>iPhone sideways storage (1920×1080 + -90° display matrix)</span>
+              <input id="iphone_sideways" name="iphone_sideways" type="checkbox" checked>
+            </label>
+
+            <div class="control">
+              <label class="small-lbl" for="location_preset">GPS Location Tag</label>
+              <select id="location_preset" name="location_preset">
+                <option value="off">Off (No GPS coordinates)</option>
+                <option value="dublin">Dublin, Ireland</option>
+                <option value="london">London, UK</option>
+                <option value="nyc">New York, US</option>
+                <option value="la">Los Angeles, US</option>
+                <option value="miami">Miami / Florida, US (UTC-05:00)</option>
+                <option value="toronto">Toronto, Canada</option>
+                <option value="dubai">Dubai, UAE</option>
+                <option value="sydney">Sydney, Australia</option>
+                <option value="custom">Custom Coordinates (Lat / Lon)...</option>
+              </select>
+            </div>
+
+            <div id="customLocFields" class="hidden">
+              <div class="field-grid three">
+                <div>
+                  <label class="small-lbl" for="custom_lat">Latitude</label>
+                  <input id="custom_lat" name="custom_lat" type="number" step="0.0001" value="53.3498">
+                </div>
+                <div>
+                  <label class="small-lbl" for="custom_lon">Longitude</label>
+                  <input id="custom_lon" name="custom_lon" type="number" step="0.0001" value="-6.2603">
+                </div>
+                <div>
+                  <label class="small-lbl" for="custom_alt">Alt (m)</label>
+                  <input id="custom_alt" name="custom_alt" type="number" step="1" value="20">
+                </div>
+              </div>
+            </div>
+
+            <label class="toggle-row" id="jitterRow">
+              <span>Add random ±300m GPS jitter (unique per clip)</span>
+              <input id="gps_jitter" name="gps_jitter" type="checkbox" checked>
+            </label>
+
+            <div class="field-grid">
+              <div>
+                <label class="small-lbl" for="time_mode">Recording Time</label>
+                <select id="time_mode" name="time_mode">
+                  <option value="daytime" selected>Daytime (9:30 AM – 5:45 PM local)</option>
+                  <option value="recent">Recent (15m–8h ago)</option>
+                  <option value="now">Right Now</option>
+                  <option value="custom">Custom Date &amp; Time</option>
+                  <option value="strip">Strip Date/Time</option>
+                </select>
+              </div>
+              <div>
+                <label class="small-lbl" for="tz_offset">Timezone</label>
+                <select id="tz_offset" name="tz_offset">
+                  <option value="auto" selected>Auto (City / Phone)</option>
+                  <option value="-300">US Eastern / Florida / NYC (-05:00)</option>
+                  <option value="-360">US Central (-06:00)</option>
+                  <option value="-420">US Mountain (-07:00)</option>
+                  <option value="-480">US Pacific / LA (-08:00)</option>
+                  <option value="0">UTC / Dublin / London (00:00)</option>
+                  <option value="60">Europe / CET (+01:00)</option>
+                  <option value="240">Dubai (+04:00)</option>
+                  <option value="660">Sydney (+11:00)</option>
+                </select>
+              </div>
+            </div>
+            <div class="mini-note" id="tzPreview">Active timestamp offset: Auto</div>
+
+            <div id="customTimeWrap" class="control hidden">
+              <label class="small-lbl" for="custom_datetime">Pick Date &amp; Time</label>
+              <input id="custom_datetime" name="custom_datetime" type="datetime-local">
+            </div>
+          </div>
+        </details>
+
+        <!-- 2. Visual, Grain & Vignette -->
+        <details id="secVisual">
+          <summary>Visual, Grain (up to 20) &amp; Vignette</summary>
+          <div class="section-body">
+            <div class="control">
+              <div class="control-header">
+                <label for="grain">Grain / Sensor Noise (0–20)</label>
+                <span class="control-val" id="grainVal">3</span>
+              </div>
+              <input id="grain" name="grain" type="range" min="0" max="20" step="1" value="3">
+            </div>
+
+            <div class="control">
+              <label class="small-lbl" for="grain_style">Grain Texture Style</label>
+              <select id="grain_style" name="grain_style">
+                <option value="cmos" selected>Natural CMOS Sensor (smoother at high grain)</option>
+                <option value="uniform">Crisp Uniform Film Grain</option>
+              </select>
+            </div>
+
+            <label class="toggle-row">
+              <span>Temporal film grain (flickers every frame)</span>
+              <input id="temporal_grain" name="temporal_grain" type="checkbox" checked>
+            </label>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="vignette">Subtle Lens Vignette</label>
+                <span class="control-val" id="vignetteVal">0.05</span>
+              </div>
+              <input id="vignette" name="vignette" type="range" min="0" max="0.40" step="0.05" value="0.05">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="crop_pct">Micro-Crop</label>
+                <span class="control-val" id="cropVal">1.0%</span>
+              </div>
+              <input id="crop_pct" name="crop_pct" type="range" min="0" max="5" step="0.5" value="1.0">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="brightness">Brightness</label>
+                <span class="control-val" id="brightVal">+0.005</span>
+              </div>
+              <input id="brightness" name="brightness" type="range" min="-0.10" max="0.10" step="0.005" value="0.005">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="contrast">Contrast</label>
+                <span class="control-val" id="contrastVal">1.01</span>
+              </div>
+              <input id="contrast" name="contrast" type="range" min="0.90" max="1.15" step="0.01" value="1.01">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="saturation">Saturation</label>
+                <span class="control-val" id="satVal">1.01</span>
+              </div>
+              <input id="saturation" name="saturation" type="range" min="0.90" max="1.20" step="0.01" value="1.01">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="sharpen">Sharpen / Soften</label>
+                <span class="control-val" id="sharpenVal">+0.2</span>
+              </div>
+              <input id="sharpen" name="sharpen" type="range" min="-1.0" max="1.5" step="0.1" value="0.2">
+            </div>
+
+            <label class="toggle-row">
+              <span>Mirror / Horizontal flip (Single mode)</span>
+              <input id="hflip" name="hflip" type="checkbox">
+            </label>
+          </div>
+        </details>
+
+        <!-- 3. Anti-Watermark (Geometry & FPS) -->
+        <details id="secGeo">
+          <summary>Anti-Watermark (Geometry &amp; FPS)</summary>
+          <div class="section-body">
+            <div class="control">
+              <label class="small-lbl" for="output_res">Output Resolution (always 1:1 square pixels)</label>
+              <select id="output_res" name="output_res">
+                <option value="1080p" selected>1080×1920 Full HD — Native iPhone Default (recommended)</option>
+                <option value="720p">720×1280 HD — Faster on Render Free Tier</option>
+                <option value="keep">Keep Source Dimensions (even-rounded)</option>
+              </select>
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="rotate_deg">Micro-Rotation (auto-zoomed)</label>
+                <span class="control-val" id="rotateVal">0.0°</span>
+              </div>
+              <input id="rotate_deg" name="rotate_deg" type="range" min="-2.0" max="2.0" step="0.1" value="0">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="drift_px">Handheld Camera Drift</label>
+                <span class="control-val" id="driftVal">Off</span>
+              </div>
+              <input id="drift_px" name="drift_px" type="range" min="0" max="4" step="1" value="0">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="resample_pct">Downscale → Upscale Resample</label>
+                <span class="control-val" id="resampleVal">Off (100%)</span>
+              </div>
+              <input id="resample_pct" name="resample_pct" type="range" min="70" max="100" step="5" value="100">
+            </div>
+
+            <div class="control">
+              <label class="small-lbl" for="target_fps">Target Frame Rate (30 / 60 fps aligns with 600 timescale)</label>
+              <select id="target_fps" name="target_fps">
+                <option value="30" selected>30 fps (Native iPhone Default)</option>
+                <option value="60">60 fps (Smooth iPhone 60p)</option>
+                <option value="29.97">29.97 fps (NTSC)</option>
+                <option value="24">24 fps (Cinematic)</option>
+                <option value="23.976">23.976 fps</option>
+                <option value="orig">Keep Original FPS</option>
+              </select>
+            </div>
+          </div>
+        </details>
+
+        <!-- 4. Speed, Trim & Audio (48 kHz / 192k Stereo) -->
+        <details id="secAudio">
+          <summary>Speed, Trim &amp; Audio (48 kHz / 192k)</summary>
+          <div class="section-body">
+            <div class="control">
+              <div class="control-header">
+                <label for="speed">Playback Speed</label>
+                <span class="control-val" id="speedVal">1.020x</span>
+              </div>
+              <input id="speed" name="speed" type="range" min="0.95" max="1.05" step="0.005" value="1.02">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="trim_start">Trim Start</label>
+                <span class="control-val" id="trimStartVal">0.1s</span>
+              </div>
+              <input id="trim_start" name="trim_start" type="range" min="0" max="1.0" step="0.1" value="0.1">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="trim_end">Trim End</label>
+                <span class="control-val" id="trimEndVal">0.1s</span>
+              </div>
+              <input id="trim_end" name="trim_end" type="range" min="0" max="1.0" step="0.1" value="0.1">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="audio_pitch">Audio Pitch Shift (stays in sync)</label>
+                <span class="control-val" id="pitchVal">+1.0%</span>
+              </div>
+              <input id="audio_pitch" name="audio_pitch" type="range" min="-3.0" max="3.0" step="0.5" value="1.0">
+            </div>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="audio_lowpass">Ultrasonic Low-Pass Cutoff</label>
+                <span class="control-val" id="lowpassVal">15 kHz</span>
+              </div>
+              <input id="audio_lowpass" name="audio_lowpass" type="range" min="12000" max="20000" step="1000" value="15000">
+            </div>
+
+            <label class="toggle-row">
+              <span>Subtle audio EQ &amp; volume nudge</span>
+              <input id="audio_tweak" name="audio_tweak" type="checkbox" checked>
+            </label>
+
+            <label class="toggle-row">
+              <span>Add subtle 48 kHz room-tone noise floor</span>
+              <input id="ambient_noise" name="ambient_noise" type="checkbox" checked>
+            </label>
+
+            <label class="toggle-row">
+              <span>Remove audio completely (applies to Batch too)</span>
+              <input id="remove_audio" name="remove_audio" type="checkbox">
+            </label>
+          </div>
+        </details>
+
+        <!-- 5. Zero-Leak Bitstream & Container -->
+        <details id="secEncoder">
+          <summary>Zero-Leak Bitstream &amp; Container</summary>
+          <div class="section-body">
+            <label class="toggle-row">
+              <span>Strip hidden x264 / x265 SEI encoder banner</span>
+              <input id="strip_x264_sei" name="strip_x264_sei" type="checkbox" checked>
+            </label>
+
+            <label class="toggle-row">
+              <span>Zero-Leak binary scrub (FFMP→appl, Lavf/Lavc→HEVC/H.264, steady GOP, mtime+dur)</span>
+              <input id="clean_container" name="clean_container" type="checkbox" checked>
+            </label>
+
+            <div class="control">
+              <div class="control-header">
+                <label for="crf">Quality (CRF — lower is sharper)</label>
+                <span class="control-val" id="crfVal">19</span>
+              </div>
+              <input id="crf" name="crf" type="range" min="14" max="28" step="1" value="19">
+            </div>
+          </div>
+        </details>
+
+        <button id="submitBtn" class="submit-btn batch-submit" type="submit">
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="btnText">🎲 Generate 5 Unique Videos (2 Mirrored)</span>
+        </button>
+      </form>
+
+      <div id="progressWrap" class="progress-wrap">
+        <div class="progress-track">
+          <div id="progressBar" class="progress-bar"></div>
+        </div>
+        <div id="progressLabel" class="progress-label">Uploading... 0%</div>
+      </div>
+
+      <div id="statusBox" class="status" role="status" aria-live="polite"></div>
+
+      <div id="resultsArea" class="results-area"></div>
+    </div>
+  </div>
+
+  <script>
+    const MAX_MB = 100;
+    const MAX_BYTES = MAX_MB * 1024 * 1024;
+    const TG_ENV_READY = {{ 'true' if tg_env_ready else 'false' }};
+
+    const PRESETS = {
+      crisp: {
+        grain: 3, grain_style: "cmos", temporal_grain: true, vignette: 0.05, crop_pct: 1.0,
+        brightness: 0.005, contrast: 1.01, saturation: 1.01, sharpen: 0.2, hflip: false,
+        shutter_blur: 0.0, chroma_shift: "0", lens_curve: 0.0, split_tone: 0.010, bitrate_cap: "crf_hq",
+        output_res: "1080p", rotate_deg: 0.0, drift_px: 0, resample_pct: 100, target_fps: "30",
+        speed: 1.015, trim_start: 0.1, trim_end: 0.1,
+        audio_pitch: 0.5, audio_lowpass: 16000, audio_tweak: true, ambient_noise: true, remove_audio: false,
+        strip_x264_sei: true, clean_container: true, crf: 18
+      },
+      balanced: {
+        grain: 6, grain_style: "cmos", temporal_grain: true, vignette: 0.10, crop_pct: 1.5,
+        brightness: 0.010, contrast: 1.02, saturation: 1.02, sharpen: 0.2, hflip: false,
+        shutter_blur: 0.08, chroma_shift: "1", lens_curve: 0.010, split_tone: 0.020, bitrate_cap: "crf_hq",
+        output_res: "1080p", rotate_deg: 0.5, drift_px: 1, resample_pct: 95, target_fps: "30",
+        speed: 1.02, trim_start: 0.1, trim_end: 0.1,
+        audio_pitch: 1.0, audio_lowpass: 15000, audio_tweak: true, ambient_noise: true, remove_audio: false,
+        strip_x264_sei: true, clean_container: true, crf: 19
+      },
+      ultra: {
+        grain: 11, grain_style: "cmos", temporal_grain: true, vignette: 0.20, crop_pct: 2.5,
+        brightness: 0.015, contrast: 1.03, saturation: 1.03, sharpen: 0.1, hflip: false,
+        shutter_blur: 0.18, chroma_shift: "1", lens_curve: 0.018, split_tone: 0.035, bitrate_cap: "crf_hq",
+        output_res: "1080p", rotate_deg: 0.9, drift_px: 2, resample_pct: 85, target_fps: "30",
+        speed: 1.025, trim_start: 0.2, trim_end: 0.2,
+        audio_pitch: -1.5, audio_lowpass: 14000, audio_tweak: true, ambient_noise: true, remove_audio: false,
+        strip_x264_sei: true, clean_container: true, crf: 20
+      }
+    };
+
+    const ALL_IOS_RELEASES = [
+      { v: "27.2.1", major: 27, label: "iOS 27.2.1 (Latest — Nov/Dec 2026)" },
+      { v: "27.2",   major: 27, label: "iOS 27.2 (Oct 2026)" },
+      { v: "27.1",   major: 27, label: "iOS 27.1 (Oct 2026)" },
+      { v: "27.0.1", major: 27, label: "iOS 27.0.1 (Sep 2026)" },
+      { v: "26.7.2",   major: 26, label: "iOS 26.7.2 (Latest iOS 26 Branch)" },
+      { v: "26.6.1", major: 26, label: "iOS 26.6.1 (Mid 2026)" },
+      { v: "26.5.2", major: 26, label: "iOS 26.5.2 (2026)" },
+      { v: "26.4.2", major: 26, label: "iOS 26.4.2 (2026)" },
+      { v: "18.7.8", major: 18, label: "iOS 18.7.8 (2026 Legacy Security)" },
+      { v: "18.6.2", major: 18, label: "iOS 18.6.2 (2025)" },
+      { v: "17.7.2", major: 17, label: "iOS 17.7.2 (Older iPhone)" },
+      { v: "16.7.10", major: 16, label: "iOS 16.7.10 (Older iPhone)" },
+      { v: "15.8.3", major: 15, label: "iOS 15.8.3 (Older iPhone)" }
+    ];
+
+    function iosRange(minMajor) {
+      return ALL_IOS_RELEASES.filter((x) => x.major >= minMajor);
+    }
+
+    const DEVICES = {
+      iphone17pro:    { make: "Apple", model: "iPhone 17 Pro",     software: "27.2.1", versions: iosRange(26) },
+      iphone16pro:    { make: "Apple", model: "iPhone 16 Pro",     software: "27.2.1", versions: iosRange(18) },
+      iphone15pro:    { make: "Apple", model: "iPhone 15 Pro",     software: "27.2.1", versions: iosRange(17) },
+      iphone14:       { make: "Apple", model: "iPhone 14",         software: "27.2.1", versions: iosRange(16) },
+      iphone13pro:    { make: "Apple", model: "iPhone 13 Pro",     software: "26.7.2",   versions: iosRange(15) },
+      iphone13:       { make: "Apple", model: "iPhone 13",         software: "26.7.2",   versions: iosRange(15) },
+      iphone12promax: { make: "Apple", model: "iPhone 12 Pro Max", software: "26.7.2",   versions: iosRange(14) },
+      iphone12pro:    { make: "Apple", model: "iPhone 12 Pro",     software: "26.7.2",   versions: iosRange(14) },
+      iphone12:       { make: "Apple", model: "iPhone 12",         software: "26.7.2",   versions: iosRange(14) },
+      iphone12front:  { make: "Apple", model: "iPhone 12",         software: "26.7.2",   versions: iosRange(14) },
+      s24ultra: {
+        make: "samsung",
+        model: "SM-S928B",
+        software: "S928BXXU5BYA1",
+        versions: [
+          { v: "S928BXXU5BYA1", label: "One UI 8 / S928BXXU5BYA1 (Latest)" },
+          { v: "S928BXXU4BXK2", label: "One UI 8 / S928BXXU4BXK2" }
+        ]
+      }
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const form = $("spoofForm");
+    const videoInput = $("videoInput");
+    const submitBtn = $("submitBtn");
+    const btnText = $("btnText");
+    const statusBox = $("statusBox");
+    const progressWrap = $("progressWrap");
+    const progressBar = $("progressBar");
+    const progressLabel = $("progressLabel");
+    const resultsArea = $("resultsArea");
+
+    $("browser_tz_offset").value = String(-new Date().getTimezoneOffset());
+
+    (function initCustomDateTime() {
+      const d = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      const pad = (n) => String(n).padStart(2, "0");
+      $("custom_datetime").value =
+        `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    })();
+
+    let mode = "batch";
+    let isProcessing = false;
+    let selectedFiles = [];
+    let blobUrls = [];
+
+    function clearBlobUrls() {
+      blobUrls.forEach((u) => URL.revokeObjectURL(u));
+      blobUrls = [];
+    }
+
+    function defaultMirroredFor(count) {
+      if (count <= 1) return 0;
+      if (count <= 3) return 1;
+      if (count <= 5) return 2;
+      return Math.round(count * 0.4);
+    }
+
+    function updateSubmitLabel() {
+      if (isProcessing) return;
+      const numClips = selectedFiles.length;
+      if (mode === "batch") {
+        const c = Math.max(1, Math.min(10, parseInt($("batch_count").value, 10) || 5));
+        const m = Math.max(0, Math.min(c, parseInt($("batch_mirrored").value, 10) || 0));
+        if (numClips > 1) {
+          btnText.textContent = `🎲 Generate ${numClips * c} Videos (${numClips} clips × ${c} each)`;
+        } else {
+          btnText.textContent = `🎲 Generate ${c} Unique Video${c > 1 ? "s" : ""} (${m} Mirrored)`;
+        }
+      } else {
+        btnText.textContent = numClips > 1 ? `Export ${numClips} Videos` : "Export Single Video";
+      }
+    }
+
+    function renderFileQueue() {
+      const box = $("fileQueue");
+      const list = $("fileQueueList");
+      list.textContent = "";
+
+      if (selectedFiles.length === 0) {
+        box.classList.remove("visible");
+        $("uploadTitle").textContent = "Tap to choose 1 or more videos";
+        $("fileInfo").textContent = `Select multiple clips from Photos — Max ${MAX_MB} MB per clip`;
+        updateSubmitLabel();
+        return;
+      }
+
+      const totalMB = selectedFiles.reduce((acc, f) => acc + f.size, 0) / (1024 * 1024);
+      $("uploadTitle").textContent = selectedFiles.length === 1
+        ? selectedFiles[0].name
+        : `${selectedFiles.length} videos ready — tap to add more`;
+      $("fileInfo").textContent = `${totalMB.toFixed(1)} MB total`;
+
+      box.classList.add("visible");
+      $("queueSummary").textContent = `${selectedFiles.length} video${selectedFiles.length > 1 ? "s" : ""} queued (${totalMB.toFixed(1)} MB)`;
+
+      selectedFiles.forEach((file, idx) => {
+        const chip = document.createElement("div");
+        chip.className = "file-chip";
+
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "file-chip-name";
+        nameSpan.textContent = `${idx + 1}. ${file.name}`;
+
+        const sizeSpan = document.createElement("span");
+        sizeSpan.className = "file-chip-size";
+        sizeSpan.textContent = `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
+
+        const rmBtn = document.createElement("button");
+        rmBtn.type = "button";
+        rmBtn.className = "file-chip-rm";
+        rmBtn.textContent = "×";
+        rmBtn.title = "Remove";
+        rmBtn.addEventListener("click", () => {
+          selectedFiles.splice(idx, 1);
+          renderFileQueue();
+        });
+
+        chip.appendChild(nameSpan);
+        chip.appendChild(sizeSpan);
+        chip.appendChild(rmBtn);
+        list.appendChild(chip);
+      });
+
+      updateSubmitLabel();
+    }
+
+    videoInput.addEventListener("change", () => {
+      const picked = Array.from(videoInput.files || []);
+      if (!picked.length) return;
+
+      let oversized = [];
+      picked.forEach((f) => {
+        if (f.size > MAX_BYTES) {
+          oversized.push(`${f.name} (${(f.size / (1024 * 1024)).toFixed(1)} MB)`);
+        } else {
+          selectedFiles.push(f);
+        }
+      });
+      videoInput.value = "";
+
+      if (oversized.length) {
+        setStatus("error", `Skipped file(s) over ${MAX_MB} MB: ${oversized.join(", ")}`);
+      } else {
+        setStatus("", "");
+      }
+      renderFileQueue();
+    });
+
+    $("clearFilesBtn").addEventListener("click", () => {
+      selectedFiles = [];
+      setStatus("", "");
+      renderFileQueue();
+    });
+
+    // Donor .MOV Upload & Clear
+    $("donorInput").addEventListener("change", async () => {
+      const file = $("donorInput").files[0];
+      if (!file) return;
+      $("donorInput").value = "";
+      const msgEl = $("donorMsg");
+      const pill = $("donorPill");
+      msgEl.className = "donor-msg";
+      msgEl.textContent = "";
+      $("donorBtnText").textContent = "Analyzing donor .MOV...";
+
+      try {
+        const fd = new FormData();
+        fd.append("donor", file, file.name);
+        const res = await fetch("/donor/upload", { method: "POST", body: fd });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          pill.className = "status-pill ready";
+          pill.textContent = `${data.tracks} tracks (${data.duration}s)`;
+          msgEl.className = "donor-msg ok";
+          msgEl.textContent = data.message;
+        } else {
+          msgEl.className = "donor-msg err";
+          msgEl.textContent = data.message || `Upload failed (${res.status})`;
+        }
+      } catch (_) {
+        msgEl.className = "donor-msg err";
+        msgEl.textContent = "Network error uploading donor file.";
+      } finally {
+        $("donorBtnText").textContent = "📤 Upload Donor iPhone .MOV";
+      }
+    });
+
+    $("donorClearBtn").addEventListener("click", async () => {
+      const msgEl = $("donorMsg");
+      const pill = $("donorPill");
+      try {
+        const res = await fetch("/donor/clear", { method: "POST" });
+        const data = await res.json().catch(() => ({}));
+        if (data.repo_donor) {
+          pill.className = "status-pill ready";
+          pill.textContent = `${data.tracks} tracks (${data.duration}s)`;
+          msgEl.className = "donor-msg ok";
+          msgEl.textContent = `Uploaded donor cleared. Using repo donor.mov (${data.tracks} tracks, ${data.duration}s).`;
+        } else {
+          pill.className = "status-pill off";
+          pill.textContent = "Optional";
+          msgEl.className = "donor-msg";
+          msgEl.textContent = "";
+        }
+      } catch (_) {}
+    });
+
+    function setMode(newMode) {
+      mode = newMode;
+      const isBatch = mode === "batch";
+      $("tabBatch").classList.toggle("active", isBatch);
+      $("tabSingle").classList.toggle("active", !isBatch);
+      $("batchPanel").classList.toggle("hidden", !isBatch);
+      $("singlePresetBar").classList.toggle("hidden", isBatch);
+      $("customNameWrap").classList.toggle("hidden", isBatch);
+      submitBtn.classList.toggle("batch-submit", isBatch);
+      if (!isBatch) $("secPhysics").open = true;
+      updateSubmitLabel();
+    }
+
+    $("tabBatch").addEventListener("click", () => setMode("batch"));
+    $("tabSingle").addEventListener("click", () => setMode("single"));
+
+    function syncCountPills(count) {
+      document.querySelectorAll("#countPills .pill-btn").forEach((b) => {
+        b.classList.toggle("active", parseInt(b.dataset.count, 10) === count);
+      });
+    }
+
+    document.querySelectorAll("#countPills .pill-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const c = parseInt(btn.dataset.count, 10);
+        $("batch_count").value = c;
+        $("batch_mirrored").max = c;
+        $("batch_mirrored").value = defaultMirroredFor(c);
+        syncCountPills(c);
+        updateSubmitLabel();
+      });
+    });
+
+    $("batch_count").addEventListener("input", () => {
+      let c = parseInt($("batch_count").value, 10);
+      if (isNaN(c)) return;
+      c = Math.max(1, Math.min(10, c));
+      $("batch_mirrored").max = c;
+      $("batch_mirrored").value = defaultMirroredFor(c);
+      syncCountPills(c);
+      updateSubmitLabel();
+    });
+
+    $("batch_mirrored").addEventListener("input", () => {
+      const c = Math.max(1, Math.min(10, parseInt($("batch_count").value, 10) || 5));
+      let m = parseInt($("batch_mirrored").value, 10);
+      if (!isNaN(m) && m > c) $("batch_mirrored").value = c;
+      if (!isNaN(m) && m < 0) $("batch_mirrored").value = 0;
+      updateSubmitLabel();
+    });
+
+    $("tgTestBtn").addEventListener("click", async () => {
+      const msgEl = $("tgTestMsg");
+      msgEl.className = "tg-test-msg";
+      msgEl.textContent = "";
+      $("tgTestBtn").disabled = true;
+      $("tgTestBtn").textContent = "Sending test...";
+      try {
+        const res = await fetch("/telegram/test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tg_token: $("tg_token").value.trim(),
+            tg_chat_id: $("tg_chat_id").value.trim(),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        msgEl.className = `tg-test-msg ${data.ok ? "ok" : "err"}`;
+        msgEl.textContent = data.message || `Error (${res.status})`;
+      } catch (err) {
+        msgEl.className = "tg-test-msg err";
+        msgEl.textContent = "Network error testing Telegram.";
+      } finally {
+        $("tgTestBtn").disabled = false;
+        $("tgTestBtn").textContent = "✈️ Send Test Message to Telegram";
+      }
+    });
+
+    function updateFilenamePreview() {
+      const custom = $("custom_filename").value.trim();
+      if (custom) {
+        $("filenamePreview").textContent = `Custom filename: ${custom}`;
+        return;
+      }
+      const dev = $("device_preset").value;
+      const isApple = dev !== "strip" && $("meta_make").value.trim().toLowerCase() === "apple";
+      const isSamsung = dev !== "strip" && $("meta_make").value.trim().toLowerCase() === "samsung";
+      if (isApple) {
+        const ext = $("native_mov").checked ? "MOV" : "MP4";
+        $("filenamePreview").textContent = `Auto camera name: IMG_XXXX.${ext}`;
+      } else if (isSamsung) {
+        $("filenamePreview").textContent = "Auto camera name: YYYYMMDD_HHMMSS.mp4";
+      } else {
+        $("filenamePreview").textContent = "Auto camera name: VID_YYYYMMDD_XXXX.mp4";
+      }
+    }
+
+    function updateReadouts() {
+      const sb = parseFloat($("shutter_blur").value);
+      $("shutterVal").textContent = sb === 0 ? "Off" : sb.toFixed(2);
+      const lc = parseFloat($("lens_curve").value);
+      $("lensVal").textContent = lc === 0 ? "Off" : lc.toFixed(3);
+      const st = parseFloat($("split_tone").value);
+      $("splitVal").textContent = st === 0 ? "Off" : st.toFixed(3);
+
+      $("grainVal").textContent = $("grain").value;
+      const vig = parseFloat($("vignette").value);
+      $("vignetteVal").textContent = vig === 0 ? "Off" : vig.toFixed(2);
+      $("cropVal").textContent = `${parseFloat($("crop_pct").value).toFixed(1)}%`;
+      const b = parseFloat($("brightness").value);
+      $("brightVal").textContent = `${b >= 0 ? "+" : ""}${b.toFixed(3)}`;
+      $("contrastVal").textContent = parseFloat($("contrast").value).toFixed(2);
+      $("satVal").textContent = parseFloat($("saturation").value).toFixed(2);
+      const sh = parseFloat($("sharpen").value);
+      $("sharpenVal").textContent = `${sh >= 0 ? "+" : ""}${sh.toFixed(1)}`;
+      const rot = parseFloat($("rotate_deg").value);
+      $("rotateVal").textContent = `${rot >= 0 ? "+" : ""}${rot.toFixed(1)}°`;
+      const drift = parseInt($("drift_px").value, 10);
+      $("driftVal").textContent = drift === 0 ? "Off" : `${drift} px`;
+      const resamp = parseInt($("resample_pct").value, 10);
+      $("resampleVal").textContent = resamp === 100 ? "Off (100%)" : `${resamp}%`;
+      $("speedVal").textContent = `${parseFloat($("speed").value).toFixed(3)}x`;
+      $("trimStartVal").textContent = `${parseFloat($("trim_start").value).toFixed(1)}s`;
+      $("trimEndVal").textContent = `${parseFloat($("trim_end").value).toFixed(1)}s`;
+      const pitch = parseFloat($("audio_pitch").value);
+      $("pitchVal").textContent = `${pitch >= 0 ? "+" : ""}${pitch.toFixed(1)}%`;
+      const lp = parseInt($("audio_lowpass").value, 10);
+      $("lowpassVal").textContent = lp >= 20000 ? "Off" : `${lp / 1000} kHz`;
+      $("crfVal").textContent = $("crf").value;
+      updateFilenamePreview();
+    }
+
+    function setActivePresetButton(name) {
+      document.querySelectorAll(".preset-btn[data-preset]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.preset === name);
+      });
+    }
+
+    function applyPreset(name) {
+      const cfg = PRESETS[name];
+      if (!cfg) {
+        setActivePresetButton("custom");
+        return;
+      }
+      Object.entries(cfg).forEach(([key, val]) => {
+        const el = $(key);
+        if (!el) return;
+        if (el.type === "checkbox") el.checked = val;
+        else el.value = val;
+      });
+      updateReadouts();
+      setActivePresetButton(name);
+    }
+
+    function randStep(min, max, step) {
+      const steps = Math.floor((max - min) / step);
+      return +(min + Math.floor(Math.random() * (steps + 1)) * step).toFixed(4);
+    }
+
+    $("randomBtn").addEventListener("click", () => {
+      const sign = () => (Math.random() < 0.5 ? -1 : 1);
+      $("shutter_blur").value = randStep(0.0, 0.10, 0.02);
+      $("chroma_shift").value = Math.random() < 0.8 ? "1" : "2";
+      $("lens_curve").value = randStep(0.010, 0.030, 0.005);
+      $("split_tone").value = randStep(0.020, 0.055, 0.005);
+      $("bitrate_cap").value = "crf_hq";
+
+      $("grain").value = randStep(3, 7, 1);
+      $("grain_style").value = "cmos";
+      $("temporal_grain").checked = true;
+      $("vignette").value = randStep(0.10, 0.25, 0.05);
+      $("crop_pct").value = randStep(1.5, 3.5, 0.5);
+      $("brightness").value = randStep(-0.02, 0.025, 0.005);
+      $("contrast").value = randStep(0.97, 1.06, 0.01);
+      $("saturation").value = randStep(0.97, 1.07, 0.01);
+      $("sharpen").value = randStep(-0.3, 0.4, 0.1);
+      $("hflip").checked = Math.random() < 0.4;
+      $("output_res").value = "1080p";
+      $("rotate_deg").value = +(sign() * randStep(0.5, 1.4, 0.1)).toFixed(1);
+      $("drift_px").value = randStep(1, 3, 1);
+      $("resample_pct").value = Math.random() < 0.7 ? "100" : "95";
+      $("target_fps").value = Math.random() < 0.75 ? "30" : "29.97";
+      $("speed").value = randStep(0.975, 1.035, 0.005);
+      $("trim_start").value = randStep(0.1, 0.3, 0.1);
+      $("trim_end").value = randStep(0.1, 0.3, 0.1);
+      $("audio_pitch").value = +(sign() * randStep(0.5, 2.0, 0.5)).toFixed(1);
+      $("audio_lowpass").value = randStep(13000, 15000, 1000);
+      $("audio_tweak").checked = true;
+      $("ambient_noise").checked = true;
+      $("strip_x264_sei").checked = true;
+      $("clean_container").checked = true;
+      $("crf").value = randStep(18, 20, 1);
+      updateReadouts();
+      setActivePresetButton("custom");
+    });
+
+    document.querySelectorAll(".preset-btn[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
+    });
+
+    form.querySelectorAll('input[type="range"], input[type="checkbox"], select').forEach((el) => {
+      if ([
+        "device_preset", "location_preset", "time_mode", "tz_offset",
+        "native_mov", "iphone_sideways", "graft_donor", "video_codec",
+        "gps_jitter", "batch_intensity", "mix_devices", "tg_send", "output_res"
+      ].includes(el.id)) return;
+      el.addEventListener("input", () => {
+        updateReadouts();
+        setActivePresetButton("custom");
+      });
+    });
+
+    function populateIosSelect(devKey) {
+      const sel = $("ios_select");
+      const customWrap = $("customSoftwareWrap");
+      sel.textContent = "";
+      const dev = DEVICES[devKey];
+      if (dev && Array.isArray(dev.versions)) {
+        dev.versions.forEach((item, idx) => {
+          const opt = document.createElement("option");
+          opt.value = item.v;
+          opt.textContent = item.label;
+          if (idx === 0) opt.selected = true;
+          sel.appendChild(opt);
+        });
+      }
+      const cOpt = document.createElement("option");
+      cOpt.value = "__custom__";
+      cOpt.textContent = "Custom version...";
+      sel.appendChild(cOpt);
+
+      if (dev) {
+        sel.value = dev.software;
+        $("meta_software").value = dev.software;
+        customWrap.classList.add("hidden");
+      } else {
+        sel.value = "__custom__";
+        customWrap.classList.remove("hidden");
+      }
+    }
+
+    $("ios_select").addEventListener("change", () => {
+      const v = $("ios_select").value;
+      if (v === "__custom__") {
+        $("customSoftwareWrap").classList.remove("hidden");
+        $("meta_software").focus();
+      } else {
+        $("customSoftwareWrap").classList.add("hidden");
+        $("meta_software").value = v;
+      }
+    });
+
+    $("device_preset").addEventListener("change", () => {
+      const val = $("device_preset").value;
+      const metaFields = $("metaFields");
+      if (val === "strip") {
+        metaFields.classList.add("hidden");
+      } else {
+        metaFields.classList.remove("hidden");
+        if (DEVICES[val]) {
+          $("meta_make").value = DEVICES[val].make;
+          $("meta_model").value = DEVICES[val].model;
+        }
+        populateIosSelect(val);
+      }
+      updateFilenamePreview();
+    });
+    populateIosSelect($("device_preset").value);
+
+    $("meta_make").addEventListener("input", updateFilenamePreview);
+    $("native_mov").addEventListener("change", updateFilenamePreview);
+    $("custom_filename").addEventListener("input", updateFilenamePreview);
+
+    function formatMinsOffset(mins) {
+      const sign = mins >= 0 ? "+" : "-";
+      const abs = Math.abs(mins);
+      const h = String(Math.floor(abs / 60)).padStart(2, "0");
+      const m = String(abs % 60).padStart(2, "0");
+      return `UTC${sign}${h}:${m}`;
+    }
+
+    const CITY_TZ_OFFSETS = {
+      dublin: { offset: 0, label: "Dublin, Ireland" },
+      london: { offset: 0, label: "London, UK" },
+      nyc: { offset: -300, label: "New York, US" },
+      la: { offset: -480, label: "Los Angeles, US" },
+      miami: { offset: -300, label: "Miami / Florida, US" },
+      toronto: { offset: -300, label: "Toronto, Canada" },
+      dubai: { offset: 240, label: "Dubai, UAE" },
+      sydney: { offset: 660, label: "Sydney, Australia" }
+    };
+
+    function getGeoTzMismatch() {
+      if ($("time_mode").value === "strip") return null;
+      const locVal = $("location_preset").value;
+      const tzVal = $("tz_offset").value;
+      if (!(locVal in CITY_TZ_OFFSETS) || tzVal === "auto") return null;
+      const expected = CITY_TZ_OFFSETS[locVal].offset;
+      const chosen = parseInt(tzVal, 10);
+      if (!isNaN(chosen) && chosen !== expected) {
+        return {
+          cityLabel: CITY_TZ_OFFSETS[locVal].label,
+          expectedStr: formatMinsOffset(expected),
+          chosenStr: formatMinsOffset(chosen)
+        };
+      }
+      return null;
+    }
+
+    function updateTzPreview() {
+      const el = $("tzPreview");
+      if (!el) return;
+      el.classList.remove("warn");
+      if ($("time_mode").value === "strip") {
+        el.textContent = "Recording time & timezone will be stripped.";
+        return;
+      }
+      const mismatch = getGeoTzMismatch();
+      if (mismatch) {
+        el.classList.add("warn");
+        el.textContent = `⚠️ Mismatch: GPS is ${mismatch.cityLabel} (${mismatch.expectedStr}) but Timezone is ${mismatch.chosenStr}. Pick matching Timezone or turn GPS Off.`;
+        return;
+      }
+      const tzVal = $("tz_offset").value;
+      const locVal = $("location_preset").value;
+      if (locVal in CITY_TZ_OFFSETS) {
+        el.textContent = `Active timestamp offset: ${formatMinsOffset(CITY_TZ_OFFSETS[locVal].offset)} (locked to ${CITY_TZ_OFFSETS[locVal].label} GPS)`;
+      } else if (tzVal !== "auto") {
+        el.textContent = `Active timestamp offset: ${formatMinsOffset(parseInt(tzVal, 10) || 0)} (manual — GPS Off)`;
+      } else {
+        const phoneMins = parseInt($("browser_tz_offset").value, 10) || 0;
+        el.textContent = `Active timestamp offset: ${formatMinsOffset(phoneMins)} (from this phone — change Timezone if posting for another region)`;
+      }
+    }
+
+    function syncLocationUI(fromUserChange = false) {
+      const loc = $("location_preset").value;
+      $("customLocFields").classList.toggle("hidden", loc !== "custom");
+      $("jitterRow").classList.toggle("hidden", loc === "off");
+      // Safety lock: selecting any preset GPS city auto-syncs Timezone dropdown to that city
+      if (fromUserChange && (loc in CITY_TZ_OFFSETS)) {
+        $("tz_offset").value = String(CITY_TZ_OFFSETS[loc].offset);
+      }
+      updateTzPreview();
+    }
+    $("location_preset").addEventListener("change", () => syncLocationUI(true));
+    syncLocationUI(false);
+
+    function syncTimeUI() {
+      const modeVal = $("time_mode").value;
+      $("customTimeWrap").classList.toggle("hidden", modeVal !== "custom");
+      updateTzPreview();
+    }
+    $("time_mode").addEventListener("change", syncTimeUI);
+    $("tz_offset").addEventListener("change", updateTzPreview);
+    syncTimeUI();
+
+    function setStatus(type, msg) {
+      statusBox.className = type ? `status ${type}` : "status";
+      statusBox.textContent = msg || "";
+    }
+
+    function setLoading(loading, label) {
+      isProcessing = loading;
+      submitBtn.disabled = loading;
+      submitBtn.classList.toggle("loading", loading);
+      if (loading) btnText.textContent = label || "Working...";
+      else updateSubmitLabel();
+      form.querySelectorAll("input, select, button").forEach((el) => {
+        if (el !== submitBtn) el.disabled = loading;
+      });
+    }
+
+    function snapshotFormEntries() {
+      // Sync selected iOS version before reading FormData (and ALWAYS call BEFORE setLoading(true)!)
+      const iosVal = $("ios_select").value;
+      if (iosVal && iosVal !== "__custom__") {
+        $("meta_software").value = iosVal;
+      }
+      const entries = [];
+      const raw = new FormData(form);
+      for (const [k, v] of raw.entries()) {
+        if (k === "video" || k === "donor") continue;
+        entries.push([k, v]);
+      }
+      return entries;
+    }
+
+    function buildFormDataForFile(file, snapshotEntries, clearCustomFilename) {
+      const fd = new FormData();
+      for (const [k, v] of snapshotEntries) {
+        if (clearCustomFilename && k === "custom_filename") continue;
+        fd.append(k, v);
+      }
+      fd.append("video", file, file.name);
+      return fd;
+    }
+
+    function createClipGroup(titleText) {
+      const group = document.createElement("div");
+      group.className = "clip-group";
+
+      const head = document.createElement("div");
+      head.className = "clip-group-head";
+
+      const title = document.createElement("div");
+      title.className = "clip-group-title";
+      title.textContent = titleText;
+
+      const zipBtn = document.createElement("a");
+      zipBtn.className = "zip-btn";
+      zipBtn.href = "#";
+      zipBtn.textContent = "📦 ZIP";
+
+      const list = document.createElement("div");
+
+      head.appendChild(title);
+      head.appendChild(zipBtn);
+      group.appendChild(head);
+      group.appendChild(list);
+      resultsArea.appendChild(group);
+      return { group, list, zipBtn };
+    }
+
+    function appendVariantCard(container, labelPrefix, data) {
+      const s = data.summary || {};
+      const card = document.createElement("div");
+      card.className = "variant-card";
+
+      const top = document.createElement("div");
+      top.className = "variant-top";
+
+      const nameEl = document.createElement("div");
+      nameEl.className = "variant-name";
+      nameEl.textContent = `${labelPrefix}${data.filename}`;
+
+      const badges = document.createElement("div");
+      badges.className = "badges";
+
+      const orientBadge = document.createElement("span");
+      orientBadge.className = `badge ${s.mirrored ? "mirrored" : "normal"}`;
+      orientBadge.textContent = s.mirrored ? "Mirrored" : "Normal";
+      badges.appendChild(orientBadge);
+
+      if (s.leaks === 0) {
+        const cleanBadge = document.createElement("span");
+        cleanBadge.className = "badge clean-ok";
+        cleanBadge.textContent = "0 Leaks ✓";
+        badges.appendChild(cleanBadge);
+      }
+
+      if (s.donor_tracks && s.donor_tracks > 0) {
+        const donorBadge = document.createElement("span");
+        donorBadge.className = "badge donor-ok";
+        donorBadge.textContent = `+${s.donor_tracks} mebx`;
+        badges.appendChild(donorBadge);
+      }
+
+      let tgBadge = null;
+      if (data.tg_ok === true) {
+        tgBadge = document.createElement("span");
+        tgBadge.className = "badge tg-ok";
+        tgBadge.textContent = "✈ Sent";
+        badges.appendChild(tgBadge);
+      } else if (data.tg_ok === false) {
+        tgBadge = document.createElement("span");
+        tgBadge.className = "badge tg-err";
+        tgBadge.textContent = "✈ Failed";
+        tgBadge.title = data.tg_msg || "";
+        badges.appendChild(tgBadge);
+      }
+
+      top.appendChild(nameEl);
+      top.appendChild(badges);
+
+      const meta = document.createElement("div");
+      meta.className = "variant-meta";
+      meta.textContent =
+        `${s.container || "-"} • Physics: ${s.physics || "-"} • Grain ${s.grain || "-"} • ${s.resample || "-"} • ${s.fps_speed || "-"} • ` +
+        `Audio: ${s.audio || "-"} • ${s.device || "-"} • ${s.recorded || "-"}` +
+        (s.location && s.location !== "Off" ? ` • GPS: ${s.location}` : "") +
+        ` • ${s.size_mb || "?"} MB (CRF ${s.crf || "?"})` +
+        (s.donor_note ? ` • ${s.donor_note}` : "") +
+        (data.tg_ok === false && data.tg_msg ? ` • TG: ${data.tg_msg}` : "");
+
+      const actions = document.createElement("div");
+      actions.className = "variant-actions";
+
+      const dl = document.createElement("a");
+      dl.className = "variant-dl";
+      dl.href = data.download_url;
+      dl.download = data.filename;
+      dl.textContent = `⬇ Download ${data.filename}`;
+      actions.appendChild(dl);
+
+      if (data.telegram_url) {
+        const tgBtn = document.createElement("button");
+        tgBtn.type = "button";
+        tgBtn.className = "variant-tg-btn";
+        tgBtn.textContent = data.tg_ok ? "✈ Resend" : "✈ Telegram";
+        tgBtn.addEventListener("click", async () => {
+          tgBtn.disabled = true;
+          tgBtn.textContent = "Sending...";
+          try {
+            const res = await fetch(data.telegram_url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                tg_token: $("tg_token").value.trim(),
+                tg_chat_id: $("tg_chat_id").value.trim(),
+              }),
+            });
+            const body = await res.json().catch(() => ({}));
+            if (body.ok) {
+              tgBtn.textContent = "✈ Sent ✓";
+              if (!tgBadge) {
+                tgBadge = document.createElement("span");
+                badges.appendChild(tgBadge);
+              }
+              tgBadge.className = "badge tg-ok";
+              tgBadge.textContent = "✈ Sent";
+            } else {
+              tgBtn.textContent = "✈ Retry";
+              setStatus("error", body.message || "Telegram send failed.");
+            }
+          } catch (_) {
+            tgBtn.textContent = "✈ Retry";
+            setStatus("error", "Network error sending to Telegram.");
+          } finally {
+            tgBtn.disabled = false;
+          }
+        });
+        actions.appendChild(tgBtn);
+      }
+
+      card.appendChild(top);
+      card.appendChild(meta);
+      card.appendChild(actions);
+      container.appendChild(card);
+    }
+
+    function uploadBatchStart(formData, onPct) {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "/batch/start", true);
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable && onPct) {
+            onPct(Math.round((e.loaded / e.total) * 100));
+          }
+        };
+        xhr.onload = () => {
+          if (xhr.status === 200) {
+            try { resolve(JSON.parse(xhr.responseText)); }
+            catch (_) { reject(new Error("Invalid server response.")); }
+          } else {
+            let msg = `Upload failed (${xhr.status})`;
+            if (xhr.status === 413) msg = `File exceeds the ${MAX_MB} MB limit.`;
+            else {
+              try {
+                const j = JSON.parse(xhr.responseText);
+                if (j.error) msg = j.error;
+              } catch (_) {}
+            }
+            reject(new Error(msg));
+          }
+        };
+        xhr.onerror = () => reject(new Error("Network error during upload."));
+        xhr.send(formData);
+      });
+    }
+
+    function uploadSingleFile(formData, onPct) {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "/", true);
+        xhr.responseType = "blob";
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable && onPct) {
+            onPct(Math.round((e.loaded / e.total) * 100));
+          }
+        };
+        xhr.onload = async () => {
+          if (xhr.status === 200) {
+            const filename = xhr.getResponseHeader("X-Download-Filename") || "IMG_4821.MOV";
+            const summaryRaw = xhr.getResponseHeader("X-Applied-Settings");
+            const tgHeader = xhr.getResponseHeader("X-Telegram-Status") || "";
+            let summary = {};
+            try { if (summaryRaw) summary = JSON.parse(summaryRaw); } catch (_) {}
+            resolve({ blob: xhr.response, filename, summary, tgHeader });
+          } else {
+            let errMsg = `Server error (${xhr.status})`;
+            if (xhr.status === 413) errMsg = `File exceeds the ${MAX_MB} MB upload limit.`;
+            else if (xhr.response instanceof Blob) {
+              const text = await xhr.response.text();
+              if (text) errMsg = text;
+            }
+            reject(new Error(errMsg));
+          }
+        };
+        xhr.onerror = () => reject(new Error("Network error or timeout. Try H.264 or shorter clips."));
+        xhr.send(formData);
+      });
+    }
+
+    async function runBatchQueue(files) {
+      const formSnapshot = snapshotFormEntries();
+      const variantsPerClip = Math.max(1, Math.min(10, parseInt($("batch_count").value, 10) || 5));
+      const tgSendEnabled = $("tg_send").checked;
+
+      clearBlobUrls();
+      resultsArea.textContent = "";
+      resultsArea.classList.add("visible");
+      setStatus("", "");
+      setLoading(true, "Starting batch...");
+
+      progressWrap.classList.add("visible");
+      progressBar.classList.add("purple");
+      progressBar.classList.remove("indeterminate");
+      progressBar.style.width = "0%";
+
+      const grandTotal = files.length * variantsPerClip;
+      let grandDone = 0;
+      let tgSentCount = 0;
+
+      try {
+        for (let fIdx = 0; fIdx < files.length; fIdx++) {
+          const file = files[fIdx];
+          const clipPrefix = files.length > 1 ? `Clip ${fIdx + 1}/${files.length}: ` : "";
+          const fd = buildFormDataForFile(file, formSnapshot, true);
+
+          btnText.textContent = `${clipPrefix}Uploading...`;
+          const startData = await uploadBatchStart(fd, (pct) => {
+            progressLabel.textContent = pct < 100
+              ? `${clipPrefix}Uploading ${file.name}... ${pct}%`
+              : `${clipPrefix}Analyzing ${file.name}...`;
+          });
+
+          const batchId = startData.batch_id;
+          const total = startData.count;
+          const plan = startData.plan || [];
+          const grp = createClipGroup(`${clipPrefix}${file.name}`);
+
+          for (let i = 0; i < total; i++) {
+            const itemPlan = plan[i] || {};
+            const tag = itemPlan.mirrored ? "Mirrored" : "Normal";
+            btnText.textContent = `${clipPrefix}Rendering ${i + 1}/${total}...`;
+            progressBar.style.width = `${Math.round((grandDone / grandTotal) * 100)}%`;
+            progressLabel.textContent =
+              `${clipPrefix}Rendering variant ${i + 1}/${total} (${tag}, Grain ${itemPlan.grain || "?"})` +
+              (tgSendEnabled ? " + sending to Telegram..." : "...");
+
+            const res = await fetch(`/batch/${batchId}/render/${i}`, { method: "POST" });
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              throw new Error(body.error || `Failed on ${file.name} variant #${i + 1}`);
+            }
+
+            if (body.tg_ok === true) tgSentCount++;
+            appendVariantCard(grp.list, `#${i + 1}  `, body);
+            grandDone++;
+            progressBar.style.width = `${Math.round((grandDone / grandTotal) * 100)}%`;
+          }
+
+          grp.zipBtn.href = `/batch/${batchId}/zip`;
+          grp.zipBtn.textContent = `📦 ZIP (${total})`;
+          grp.zipBtn.classList.add("visible");
+        }
+
+        const tgNote = tgSendEnabled ? ` • ${tgSentCount}/${grandDone} sent to Telegram.` : "";
+        setStatus("success", `Done! Created ${grandDone} unique iPhone-grade video${grandDone > 1 ? "s" : ""}${tgNote}`);
+      } catch (err) {
+        setStatus("error", err.message || "Batch generation failed.");
+      } finally {
+        progressWrap.classList.remove("visible");
+        progressBar.classList.remove("purple");
+        setLoading(false);
+      }
+    }
+
+    async function runSingleQueue(files) {
+      const formSnapshot = snapshotFormEntries();
+
+      clearBlobUrls();
+      resultsArea.textContent = "";
+      resultsArea.classList.add("visible");
+      setStatus("", "");
+      setLoading(true, "Working...");
+
+      progressWrap.classList.add("visible");
+      progressBar.classList.remove("purple", "indeterminate");
+      progressBar.style.width = "0%";
+
+      const grp = createClipGroup(files.length > 1 ? `Exported Clips (${files.length})` : "Exported Video");
+      let done = 0;
+
+      try {
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          const prefix = files.length > 1 ? `[${i + 1}/${files.length}] ` : "";
+          const fd = buildFormDataForFile(file, formSnapshot, files.length > 1);
+
+          btnText.textContent = `${prefix}Processing...`;
+          progressBar.classList.remove("indeterminate");
+          progressBar.style.width = "0%";
+
+          const res = await uploadSingleFile(fd, (pct) => {
+            if (pct < 100) {
+              progressBar.style.width = `${pct}%`;
+              progressLabel.textContent = `${prefix}Uploading ${file.name}... ${pct}%`;
+            } else {
+              progressBar.classList.add("indeterminate");
+              progressLabel.textContent = `${prefix}Processing & scrubbing ${file.name}...`;
+            }
+          });
+
+          const url = URL.createObjectURL(res.blob);
+          blobUrls.push(url);
+
+          const tgOk = res.tgHeader === "sent" ? true : (res.tgHeader.startsWith("failed:") ? false : null);
+          const tgMsg = res.tgHeader.startsWith("failed:") ? res.tgHeader.slice(7).trim() : "";
+
+          appendVariantCard(grp.list, prefix, {
+            filename: res.filename,
+            download_url: url,
+            summary: res.summary,
+            tg_ok: tgOk,
+            tg_msg: tgMsg,
+          });
+
+          if (files.length === 1 && tgOk !== true) {
+            const tempLink = document.createElement("a");
+            tempLink.href = url;
+            tempLink.download = res.filename;
+            document.body.appendChild(tempLink);
+            tempLink.click();
+            tempLink.remove();
+          }
+          done++;
+        }
+
+        setStatus("success", `Done! Exported ${done} iPhone-grade video${done > 1 ? "s" : ""}.`);
+      } catch (err) {
+        setStatus("error", err.message || "Export failed.");
+      } finally {
+        progressWrap.classList.remove("visible");
+        progressBar.classList.remove("indeterminate");
+        setLoading(false);
+      }
+    }
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (isProcessing) return;
+
+      if (selectedFiles.length === 0) {
+        setStatus("error", "Please select at least one video file first.");
+        return;
+      }
+
+      const tzMismatch = getGeoTzMismatch();
+      if (tzMismatch) {
+        setStatus(
+          "error",
+          `GPS/Timezone mismatch blocked: GPS is ${tzMismatch.cityLabel} (${tzMismatch.expectedStr}) but Timezone is ${tzMismatch.chosenStr}. Match the Timezone or set GPS to Off.`
+        );
+        return;
+      }
+
+      if ($("tg_send").checked && !TG_ENV_READY) {
+        if (!$("tg_token").value.trim() || !$("tg_chat_id").value.trim()) {
+          setStatus("error", "Enter your Telegram Bot Token & Chat ID (or turn off Telegram Auto-Delivery).");
+          return;
+        }
+      }
+
+      const filesSnapshot = selectedFiles.slice();
+      if (mode === "batch") {
+        runBatchQueue(filesSnapshot);
+      } else {
+        runSingleQueue(filesSnapshot);
+      }
+    });
+
+    updateReadouts();
+    updateSubmitLabel();
+  </script>
+</body>
+</html>
