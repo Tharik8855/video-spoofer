@@ -526,7 +526,7 @@
         <label class="upload-box" for="videoInput">
           <input id="videoInput" type="file" name="video" accept="video/*" multiple>
           <div class="upload-title" id="uploadTitle">Tap to choose 1 or more videos</div>
-          <div class="upload-hint" id="fileInfo">Select multiple clips from Photos — Max 500 MB per clip</div>
+          <div class="upload-hint" id="fileInfo">Select multiple clips from Photos — Max {{ max_upload_mb }} MB per clip</div>
         </label>
 
         <div id="fileQueue" class="file-queue">
@@ -1121,7 +1121,7 @@
   </div>
 
   <script>
-    const MAX_MB = 500;
+    const MAX_MB = {{ max_upload_mb }};
     const MAX_BYTES = MAX_MB * 1024 * 1024;
     const TG_ENV_READY = {{ 'true' if tg_env_ready else 'false' }};
 
