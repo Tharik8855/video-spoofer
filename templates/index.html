@@ -156,6 +156,8 @@
     }
     .batch-title { font-weight: 700; font-size: 0.94rem; margin: 0 0 4px; }
     .batch-desc { color: #c4b5fd; font-size: 0.78rem; margin: 0 0 12px; line-height: 1.4; }
+    .batch-auto-note { color: #c4b5fd; font-size: 0.78rem; margin: 10px 0 0; line-height: 1.4; }
+    body.batch-mode .single-only { display: none !important; }
     .pill-row { display: flex; gap: 6px; margin-top: 6px; }
     .pill-btn {
       flex: 1;
@@ -565,14 +567,14 @@
             </div>
             <div>
               <label class="small-lbl" for="batch_mirrored">Mirrored Included</label>
-              <input id="batch_mirrored" name="batch_mirrored" type="number" min="0" max="5" value="2">
+              <input id="batch_mirrored" name="batch_mirrored" type="number" min="0" max="10" value="2">
             </div>
           </div>
 
           <div class="control">
             <label class="small-lbl" for="batch_intensity">AI-Hide Strength (Camera Physics + Grain)</label>
             <select id="batch_intensity" name="batch_intensity">
-              <option value="crisp" selected>✨ Original Quality (Zero blur/grain, Pure YUV, CRF 13–14, Keep Res — recommended)</option>
+              <option value="crisp" selected>✨ Lightest Changes (no grain/blur, keeps resolution &amp; fps; small speed, trim &amp; audio changes, CRF 13–14 — recommended)</option>
               <option value="stealth">Stealth (Sharp — Grain 3–6, 95–100% scale, CRF 15–16)</option>
               <option value="balanced">Balanced AI-Hide (Grain 5–8, mild shutter/CA, CRF 15–17)</option>
               <option value="max">Max Anti-AI (Stronger grain 9–13 + optics for tough detectors)</option>
@@ -583,6 +585,8 @@
             <span>Mix iPhone &amp; Samsung models across variants</span>
             <input id="mix_devices" name="mix_devices" type="checkbox">
           </label>
+
+          <p class="batch-auto-note">Batch picks grain, colour, geometry, speed, audio changes and quality (CRF) for each version automatically, so those sliders are hidden here. Switch to Single to set them yourself.</p>
         </div>
 
         <!-- SINGLE MODE PRESET BAR -->
@@ -1393,6 +1397,7 @@
       $("singlePresetBar").classList.toggle("hidden", isBatch);
       $("customNameWrap").classList.toggle("hidden", isBatch);
       submitBtn.classList.toggle("batch-submit", isBatch);
+      document.body.classList.toggle("batch-mode", isBatch);
       if (!isBatch) $("secPhysics").open = true;
       updateSubmitLabel();
     }
@@ -1869,6 +1874,7 @@
         ` • ${s.size_mb || "?"} MB (CRF ${s.crf || "?"})` +
         (s.donor_note ? ` • ${s.donor_note}` : "") +
         (s.hdr_note ? ` • ${s.hdr_note}` : "") +
+        (s.res_note ? ` • ${s.res_note}` : "") +
         (data.tg_ok === false && data.tg_msg ? ` • TG: ${data.tg_msg}` : "");
 
       const actions = document.createElement("div");
@@ -2282,6 +2288,22 @@
       }
     });
 
+    // Settings that Batch mode picks by itself (hidden while in Batch)
+    const SINGLE_ONLY_FIELDS = [
+      "shutter_blur", "chroma_shift", "lens_curve", "split_tone",
+      "rotate_deg", "drift_px", "resample_pct", "target_fps",
+      "speed", "trim_start", "trim_end", "audio_pitch", "audio_lowpass", "audio_tweak", "ambient_noise",
+    ];
+    SINGLE_ONLY_FIELDS.forEach((id) => {
+      const el = $(id);
+      const wrap = el && el.closest(".control, .toggle-row");
+      if (wrap) wrap.classList.add("single-only");
+    });
+    ["secVisual", "secEncoder"].forEach((id) => { if ($(id)) $(id).classList.add("single-only"); });
+
+    // Start on "Original HQ" so the highlighted preset matches the actual settings
+    applyPreset("crisp");
+    setMode(mode);
     updateReadouts();
     updateSubmitLabel();
   </script>

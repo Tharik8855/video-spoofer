@@ -164,6 +164,9 @@ BITRATE_PROFILES = {
     "off": (None, None, None),                      # Pure CRF
 }
 
+# Fixed bitrates too low to keep 4K detail -> such exports are made at 1080p
+LOW_BITRATE_PROFILES = {"iphone_7m", "iphone_11m", "3500k", "2500k", "1800k"}
+
 # City presets: (Label, lat, lon, alt_m, default_tz_offset_minutes)
 CITY_PRESETS = {
     "dublin": ("Dublin, IE", 53.3498, -6.2603, 20.0, 0),

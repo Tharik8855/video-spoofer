@@ -12,6 +12,7 @@ from .config import JOB_ROOT, logger
 from .container import scrub_video_leaks
 from .media import has_hevc_encoder, hdr_kind, hdr_to_sdr_filter
 from .presets import (
+    LOW_BITRATE_PROFILES,
     BITRATE_PROFILES,
     CITY_PRESETS,
     DEVICE_PRESETS,
@@ -352,7 +353,7 @@ def generate_batch_configs(base_form: dict, count: int, mirrored_count: int, int
             "_drift_px": f"{round(random.uniform(0.0, 6.28), 2):.2f}",
             "_drift_py": f"{round(random.uniform(0.0, 6.28), 2):.2f}",
             "resample_pct": str(random.choice(p["resample"])),
-            "target_fps": "orig" if intensity == "crisp" else "30",
+            "target_fps": "orig",  # keep the clip's own frame rate (no stutter / lost smoothness)
             "speed": f"{speed_val:.3f}",
             "trim_start": f"{round(random.uniform(*p['trim']), 2):.2f}",
             "trim_end": f"{round(random.uniform(*p['trim']), 2):.2f}",
@@ -508,6 +509,16 @@ def build_ffmpeg_command(
     output_res = form.get("output_res", "keep")
     if output_res not in {"1080p", "720p", "keep"}:
         output_res = "keep"
+
+    # A fixed low bitrate can't hold 4K detail (very blocky): export those at 1080p instead
+    low_bitrate_downscaled = False
+    if (
+        output_res == "keep"
+        and bitrate_key in LOW_BITRATE_PROFILES
+        and max(video_info.get("width", 0), video_info.get("height", 0)) > 1920
+    ):
+        output_res = "1080p"
+        low_bitrate_downscaled = True
 
     rotate_deg = parse_float(form.get("rotate_deg"), 0.0, -2.5, 2.5)
     drift_px = parse_int(form.get("drift_px"), 0, 0, 5)
@@ -1114,6 +1125,8 @@ def build_ffmpeg_command(
     }
     if hdr_src:
         summary["hdr_note"] = f"HDR ({hdr_src}) → normal colours"
+    if low_bitrate_downscaled:
+        summary["res_note"] = "4K → 1080p (chosen bitrate too low for 4K)"
     ctx = {
         "outp": outp,
         "out_mime": out_mime,
