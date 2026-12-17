@@ -555,9 +555,9 @@
           <div class="control">
             <label class="small-lbl" for="batch_intensity">AI-Hide Strength (Camera Physics + Grain)</label>
             <select id="batch_intensity" name="batch_intensity">
-              <option value="crisp" selected>✨ Original Quality (Zero blur/grain, Pure YUV, CRF 15–16, Keep Res — recommended)</option>
-              <option value="stealth">Stealth (Sharp — Grain 3–6, 95–100% scale, CRF 19–20)</option>
-              <option value="balanced">Balanced AI-Hide (Grain 5–8, mild shutter/CA, CRF 19–21)</option>
+              <option value="crisp" selected>✨ Original Quality (Zero blur/grain, Pure YUV, CRF 13–14, Keep Res — recommended)</option>
+              <option value="stealth">Stealth (Sharp — Grain 3–6, 95–100% scale, CRF 15–16)</option>
+              <option value="balanced">Balanced AI-Hide (Grain 5–8, mild shutter/CA, CRF 15–17)</option>
               <option value="max">Max Anti-AI (Stronger grain 9–13 + optics for tough detectors)</option>
             </select>
           </div>
@@ -704,7 +704,7 @@
               <label class="small-lbl" for="bitrate_cap">Bitrate Profile (iPhone Camera vs. Social Re-Share)</label>
               <select id="bitrate_cap" name="bitrate_cap">
                 <option value="crf_unlim" selected>✨ Same-As-Upload Pure CRF (Zero bitrate cap — sharpest)</option>
-                <option value="crf_hq">High-Quality Capped CRF (HEVC ≤12M / H.264 ≤18.5M)</option>
+                <option value="crf_hq">High-Quality Capped CRF (HEVC ≤25M / H.264 ≤40M)</option>
                 <option value="iphone_7m">~7.2 Mbps Target — iPhone 1080p 30fps HEVC</option>
                 <option value="iphone_11m">~11 Mbps Target — iPhone 60fps / H.264</option>
                 <option value="3500k">3.5 Mbps Cap — Crisp Social Upload</option>
@@ -1077,9 +1077,9 @@
             <div class="control">
               <div class="control-header">
                 <label for="crf">Quality (CRF — lower is sharper)</label>
-                <span class="control-val" id="crfVal">15</span>
+                <span class="control-val" id="crfVal">13</span>
               </div>
-              <input id="crf" name="crf" type="range" min="12" max="28" step="1" value="15">
+              <input id="crf" name="crf" type="range" min="12" max="28" step="1" value="13">
             </div>
           </div>
         </details>
@@ -1116,7 +1116,7 @@
         output_res: "keep", rotate_deg: 0.0, drift_px: 0, resample_pct: 100, target_fps: "orig",
         speed: 1.00, trim_start: 0.0, trim_end: 0.0,
         audio_pitch: 0.0, audio_lowpass: 20000, audio_tweak: false, ambient_noise: false, remove_audio: false,
-        strip_x264_sei: true, clean_container: true, crf: 15
+        strip_x264_sei: true, clean_container: true, crf: 13
       },
       balanced: {
         grain: 6, grain_style: "cmos", temporal_grain: true, vignette: 0.10, crop_pct: 1.5,
@@ -1125,7 +1125,7 @@
         output_res: "1080p", rotate_deg: 0.5, drift_px: 1, resample_pct: 95, target_fps: "30",
         speed: 1.02, trim_start: 0.1, trim_end: 0.1,
         audio_pitch: 1.0, audio_lowpass: 15000, audio_tweak: true, ambient_noise: true, remove_audio: false,
-        strip_x264_sei: true, clean_container: true, crf: 19
+        strip_x264_sei: true, clean_container: true, crf: 15
       },
       ultra: {
         grain: 11, grain_style: "cmos", temporal_grain: true, vignette: 0.20, crop_pct: 2.5,
@@ -1134,7 +1134,7 @@
         output_res: "1080p", rotate_deg: 0.9, drift_px: 2, resample_pct: 85, target_fps: "30",
         speed: 1.025, trim_start: 0.2, trim_end: 0.2,
         audio_pitch: -1.5, audio_lowpass: 14000, audio_tweak: true, ambient_noise: true, remove_audio: false,
-        strip_x264_sei: true, clean_container: true, crf: 20
+        strip_x264_sei: true, clean_container: true, crf: 16
       }
     };
 

@@ -221,7 +221,7 @@ FPS_OPTIONS = {
 # (target_bitrate_or_None, maxrate_or_None, bufsize_or_None)
 BITRATE_PROFILES = {
     "crf_unlim": (None, None, None),                # Pure CRF (Zero bitrate cap — keeps original upload sharpness!)
-    "crf_hq": (None, "18000k", "36000k"),           # High-Quality Capped CRF (sharpest iPhone-range bitrate)
+    "crf_hq": (None, "40000k", "80000k"),           # High-Quality Capped CRF (sharpest iPhone-range bitrate)
     "iphone_7m": ("7200k", "9200k", "16000k"),      # Constant ~7.2 Mbps Target (1080p 30fps HEVC)
     "iphone_11m": ("10800k", "13200k", "20000k"),   # Constant ~11 Mbps Target (1080p 60fps / H.264)
     "3500k": (None, "3500k", "7000k"),              # Social Upload Cap (3.5 Mbps)
@@ -1357,7 +1357,7 @@ def generate_batch_configs(base_form: dict, count: int, mirrored_count: int, int
             "trim": (0.0, 0.12),
             "pitch": (0.0, 0.5),
             "lowpass": [20000],
-            "crf": (15, 16),
+            "crf": (13, 14),
         },
         "stealth": {
             "grain": (3, 6),
@@ -1378,7 +1378,7 @@ def generate_batch_configs(base_form: dict, count: int, mirrored_count: int, int
             "trim": (0.05, 0.25),
             "pitch": (0.5, 1.5),
             "lowpass": [15000, 16000],
-            "crf": (19, 20),
+            "crf": (15, 16),
         },
         "balanced": {
             "grain": (5, 8),
@@ -1399,7 +1399,7 @@ def generate_batch_configs(base_form: dict, count: int, mirrored_count: int, int
             "trim": (0.08, 0.30),
             "pitch": (0.5, 2.0),
             "lowpass": [14000, 15000],
-            "crf": (19, 21),
+            "crf": (15, 17),
         },
         "max": {
             "grain": (9, 13),
@@ -1420,7 +1420,7 @@ def generate_batch_configs(base_form: dict, count: int, mirrored_count: int, int
             "trim": (0.10, 0.40),
             "pitch": (1.0, 2.0),
             "lowpass": [13000, 14000],
-            "crf": (20, 22),
+            "crf": (16, 17),
         },
     }
     p = profiles.get(intensity, profiles["crisp"])
@@ -2006,7 +2006,7 @@ def build_ffmpeg_command(
             "-c:v", "libx265",
             "-tag:v", "hvc1",
             "-pix_fmt", "yuv420p",
-            "-preset", "superfast",
+            "-preset", "faster",
             "-x265-params",
             f"no-info=1:pools=1:frame-threads=1:wpp=0:rc-lookahead=6:aq-mode=2:{x265_extra}:colorprim=bt709:transfer=bt709:colormatrix=bt709:range=limited",
         ])
@@ -2017,14 +2017,14 @@ def build_ffmpeg_command(
             cmd.extend([
                 "-c:v", "libx264", "-profile:v", "high", "-level:v", "4.1",
                 "-bf", "0", "-refs", "2", "-g", str(gop), "-keyint_min", str(gop), "-sc_threshold", "0",
-                "-pix_fmt", "yuv420p", "-preset", "fast",
+                "-pix_fmt", "yuv420p", "-preset", "medium",
                 "-x264-params",
                 f"threads=1:rc-lookahead=8:aq-mode=2:bframes=0:b-adapt=0:b-pyramid=none:weightb=0:ref=2:keyint={gop}:min-keyint={gop}:scenecut=0:open-gop=0:colorprim=bt709:transfer=bt709:colormatrix=bt709:range=limited",
             ])
         else:
             cmd.extend([
                 "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p",
-                "-preset", "fast",
+                "-preset", "medium",
                 "-x264-params",
                 "threads=1:rc-lookahead=10:aq-mode=2:colorprim=bt709:transfer=bt709:colormatrix=bt709:range=limited",
             ])
@@ -2032,9 +2032,9 @@ def build_ffmpeg_command(
     # True CRF rate control (zero 1-pass ABR first-second muddiness!)
     if bitrate_key == "crf_hq":
         if use_hevc:
-            cmd.extend(["-crf", str(crf), "-maxrate", "12000k", "-bufsize", "24000k"])
+            cmd.extend(["-crf", str(crf), "-maxrate", "25000k", "-bufsize", "50000k"])
         else:
-            cmd.extend(["-crf", str(crf), "-maxrate", "18500k", "-bufsize", "37000k"])
+            cmd.extend(["-crf", str(crf), "-maxrate", "40000k", "-bufsize", "80000k"])
     elif target_bv:
         cmd.extend(["-b:v", target_bv, "-maxrate", maxrate, "-bufsize", bufsize])
     else:
@@ -2206,7 +2206,7 @@ def build_ffmpeg_command(
     if bitrate_key == "crf_unlim":
         phys_parts.append(f"CRF {crf} (Uncapped HQ)")
     elif bitrate_key == "crf_hq":
-        phys_parts.append(f"CRF {crf} (≤12M)" if use_hevc else f"CRF {crf} (≤18.5M)")
+        phys_parts.append(f"CRF {crf} (≤25M)" if use_hevc else f"CRF {crf} (≤40M)")
     elif target_bv:
         phys_parts.append(f"~{int(target_bv[:-1]) // 1000}M")
     elif maxrate:
