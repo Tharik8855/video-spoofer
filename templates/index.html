@@ -481,6 +481,23 @@
       cursor: pointer;
     }
     .variant-tg-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .variant-cmp-btn {
+      flex: 0 0 auto;
+      padding: 8px 11px;
+      border-radius: 7px;
+      background: rgba(148, 163, 184, 0.14);
+      border: 1px solid #475569;
+      color: #e2e8f0;
+      font-weight: 700;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .compare-wrap { display: none; margin-top: 8px; gap: 8px; grid-template-columns: 1fr 1fr; }
+    .compare-wrap.visible { display: grid; }
+    .compare-wrap figure { margin: 0; }
+    .compare-wrap img { width: 100%; display: block; border-radius: 7px; border: 1px solid var(--border); background: #000; }
+    .compare-wrap figcaption { font-size: 0.85rem; font-weight: 800; margin-bottom: 4px; color: #e2e8f0; }
+    .compare-tip { grid-column: 1 / -1; font-size: 0.75rem; color: var(--muted); }
     .hidden { display: none; }
   </style>
 </head>
@@ -509,7 +526,7 @@
         <label class="upload-box" for="videoInput">
           <input id="videoInput" type="file" name="video" accept="video/*" multiple>
           <div class="upload-title" id="uploadTitle">Tap to choose 1 or more videos</div>
-          <div class="upload-hint" id="fileInfo">Select multiple clips from Photos — Max 100 MB per clip</div>
+          <div class="upload-hint" id="fileInfo">Select multiple clips from Photos — Max 500 MB per clip</div>
         </label>
 
         <div id="fileQueue" class="file-queue">
@@ -1104,7 +1121,7 @@
   </div>
 
   <script>
-    const MAX_MB = 100;
+    const MAX_MB = 500;
     const MAX_BYTES = MAX_MB * 1024 * 1024;
     const TG_ENV_READY = {{ 'true' if tg_env_ready else 'false' }};
 
@@ -1851,6 +1868,7 @@
         (s.location && s.location !== "Off" ? ` • GPS: ${s.location}` : "") +
         ` • ${s.size_mb || "?"} MB (CRF ${s.crf || "?"})` +
         (s.donor_note ? ` • ${s.donor_note}` : "") +
+        (s.hdr_note ? ` • ${s.hdr_note}` : "") +
         (data.tg_ok === false && data.tg_msg ? ` • TG: ${data.tg_msg}` : "");
 
       const actions = document.createElement("div");
@@ -1903,10 +1921,116 @@
         actions.appendChild(tgBtn);
       }
 
+      let compareWrap = null;
+      if (data.preview_before && data.preview_after) {
+        compareWrap = document.createElement("div");
+        compareWrap.className = "compare-wrap";
+        const addShot = (label, url) => {
+          const fig = document.createElement("figure");
+          const cap = document.createElement("figcaption");
+          cap.textContent = label;
+          const link = document.createElement("a");
+          link.href = url;
+          link.target = "_blank";
+          link.rel = "noopener";
+          const img = document.createElement("img");
+          img.alt = label;
+          img.loading = "lazy";
+          link.appendChild(img);
+          fig.appendChild(cap);
+          fig.appendChild(link);
+          compareWrap.appendChild(fig);
+          return img;
+        };
+        const imgs = [
+          [addShot("Before (upload)", data.preview_before), data.preview_before],
+          [addShot("After (export)", data.preview_after), data.preview_after],
+        ];
+        const tip = document.createElement("div");
+        tip.className = "compare-tip";
+        tip.textContent = "Same moment from both videos. Tap a picture to open it full size and zoom in.";
+        compareWrap.appendChild(tip);
+
+        const cmpBtn = document.createElement("button");
+        cmpBtn.type = "button";
+        cmpBtn.className = "variant-cmp-btn";
+        cmpBtn.textContent = "👁 Compare";
+        cmpBtn.addEventListener("click", () => {
+          imgs.forEach(([img, url]) => { if (!img.src) img.src = url; });
+          const open = compareWrap.classList.toggle("visible");
+          cmpBtn.textContent = open ? "👁 Hide" : "👁 Compare";
+        });
+        actions.appendChild(cmpBtn);
+      }
+
       card.appendChild(top);
       card.appendChild(meta);
       card.appendChild(actions);
+      if (compareWrap) card.appendChild(compareWrap);
       container.appendChild(card);
+    }
+
+    function sleep(ms) {
+      return new Promise((r) => setTimeout(r, ms));
+    }
+
+    // Poll a background export until it finishes (no 5-minute server timeout)
+    async function waitForJob(jobId, onProgress) {
+      let netFails = 0;
+      while (true) {
+        await sleep(1500);
+        let res;
+        try {
+          res = await fetch(`/job/${jobId}`, { cache: "no-store" });
+        } catch (_) {
+          netFails++;
+          if (netFails >= 20) throw new Error("Lost connection to the server while exporting.");
+          continue;
+        }
+        if ([502, 503, 504].includes(res.status)) {
+          netFails++;
+          if (netFails >= 20) throw new Error(`Server stopped responding (HTTP ${res.status}).`);
+          continue;
+        }
+        netFails = 0;
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.error || `Export failed (${res.status}).`);
+        if (onProgress) onProgress(body.progress || 0, body.stage || "");
+        if (body.state === "done") return body.result;
+        if (body.state === "error") throw new Error(body.error || "Export failed.");
+      }
+    }
+
+    function uploadJobStart(formData, onPct) {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "/job/start", true);
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable && onPct) {
+            onPct(Math.round((e.loaded / e.total) * 100));
+          }
+        };
+        xhr.onload = () => {
+          if (xhr.status === 200) {
+            try { resolve(JSON.parse(xhr.responseText)); }
+            catch (_) { reject(new Error("Invalid server response.")); }
+          } else {
+            let msg = `Upload failed (${xhr.status})`;
+            if (xhr.status === 413) msg = `File exceeds the ${MAX_MB} MB upload limit.`;
+            else if ([502, 503, 504].includes(xhr.status)) {
+              msg = `Render server is waking up or hit its 512 MB RAM limit (HTTP ${xhr.status}). Wait 15s and retry.`;
+            } else {
+              try {
+                const j = JSON.parse(xhr.responseText);
+                if (j.error) msg = j.error;
+              } catch (_) {}
+            }
+            reject(new Error(msg));
+          }
+        };
+        xhr.onerror = () => reject(new Error("Network error during upload."));
+        xhr.send(formData);
+      });
     }
 
     function uploadBatchStart(formData, onPct) {
@@ -2026,11 +2150,17 @@
               `${clipPrefix}Rendering variant ${i + 1}/${total} (${tag}, Grain ${itemPlan.grain || "?"})` +
               (tgSendEnabled ? " + sending to Telegram..." : "...");
 
-            const res = await fetch(`/batch/${batchId}/render/${i}`, { method: "POST" });
-            const body = await res.json().catch(() => ({}));
-            if (!res.ok) {
-              throw new Error(body.error || `Failed on ${file.name} variant #${i + 1}`);
+            const startRes = await fetch(`/batch/${batchId}/render/${i}/start`, { method: "POST" });
+            const startBody = await startRes.json().catch(() => ({}));
+            if (!startRes.ok || !startBody.job_id) {
+              throw new Error(startBody.error || `Failed on ${file.name} variant #${i + 1}`);
             }
+            const body = await waitForJob(startBody.job_id, (pct, stage) => {
+              const stepPct = Math.max(0, Math.min(100, pct)) / 100;
+              progressBar.style.width = `${Math.round(((grandDone + stepPct) / grandTotal) * 100)}%`;
+              progressLabel.textContent =
+                `${clipPrefix}Variant ${i + 1}/${total} (${tag}): ${stage || "Rendering"} ${pct}%`;
+            });
 
             if (body.tg_ok === true) tgSentCount++;
             appendVariantCard(grp.list, `#${i + 1}  `, body);
@@ -2080,33 +2210,27 @@
           progressBar.classList.remove("indeterminate");
           progressBar.style.width = "0%";
 
-          const res = await uploadSingleFile(fd, (pct) => {
-            if (pct < 100) {
-              progressBar.style.width = `${pct}%`;
-              progressLabel.textContent = `${prefix}Uploading ${file.name}... ${pct}%`;
-            } else {
-              progressBar.classList.add("indeterminate");
-              progressLabel.textContent = `${prefix}Processing & scrubbing ${file.name}...`;
-            }
+          const started = await uploadJobStart(fd, (pct) => {
+            progressBar.style.width = `${pct}%`;
+            progressLabel.textContent = pct < 100
+              ? `${prefix}Uploading ${file.name}... ${pct}%`
+              : `${prefix}Starting export of ${file.name}...`;
+          });
+          if (!started.job_id) throw new Error("Server did not start the export.");
+
+          progressBar.style.width = "0%";
+          btnText.textContent = `${prefix}Exporting...`;
+          const res = await waitForJob(started.job_id, (pct, stage) => {
+            progressBar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+            progressLabel.textContent = `${prefix}${stage || "Rendering"} ${file.name}... ${pct}%`;
           });
 
-          const url = URL.createObjectURL(res.blob);
-          blobUrls.push(url);
-
-          const tgOk = res.tgHeader === "sent" ? true : (res.tgHeader.startsWith("failed:") ? false : null);
-          const tgMsg = res.tgHeader.startsWith("failed:") ? res.tgHeader.slice(7).trim() : "";
-
-          appendVariantCard(grp.list, prefix, {
-            filename: res.filename,
-            download_url: url,
-            summary: res.summary,
-            tg_ok: tgOk,
-            tg_msg: tgMsg,
-          });
+          const tgOk = res.tg_ok;
+          appendVariantCard(grp.list, prefix, res);
 
           if (files.length === 1 && tgOk !== true) {
             const tempLink = document.createElement("a");
-            tempLink.href = url;
+            tempLink.href = res.download_url;
             tempLink.download = res.filename;
             document.body.appendChild(tempLink);
             tempLink.click();

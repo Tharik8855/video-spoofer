@@ -10,6 +10,7 @@ import re
 import shutil
 import struct
 import subprocess
+import threading
 import time
 import urllib.parse
 import uuid
@@ -31,7 +32,7 @@ from flask import (
 )
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024  # 100 MB max per single upload request
+app.config["MAX_CONTENT_LENGTH"] = 500 * 1024 * 1024  # 500 MB max per single upload request
 
 APP_PIN = os.environ.get("APP_PIN", "").strip()
 ENV_TG_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
@@ -53,12 +54,14 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD = "/tmp/uploads"
 OUT = "/tmp/outputs"
 BATCH_ROOT = "/tmp/batches"
+JOB_ROOT = "/tmp/jobs"
 SAVED_DONOR_PATH = "/tmp/donor_saved.mov"
 REPO_DONOR_PATH = os.environ.get("DONOR_MOV_PATH", "").strip() or os.path.join(BASE_DIR, "donor.mov")
 
 os.makedirs(UPLOAD, exist_ok=True)
 os.makedirs(OUT, exist_ok=True)
 os.makedirs(BATCH_ROOT, exist_ok=True)
+os.makedirs(JOB_ROOT, exist_ok=True)
 
 BATCH_TTL_SECONDS = 35 * 60
 MAX_STORED_BATCHES = 5
@@ -356,6 +359,52 @@ def has_hevc_encoder() -> bool:
     return _HEVC_CACHE
 
 
+_ZSCALE_CACHE: bool | None = None
+
+
+def has_zscale_tonemap() -> bool:
+    """True when this FFmpeg build has zscale + tonemap (needed for proper HDR -> SDR)."""
+    global _ZSCALE_CACHE
+    if _ZSCALE_CACHE is not None:
+        return _ZSCALE_CACHE
+    try:
+        res = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-filters"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        out = res.stdout or ""
+        _ZSCALE_CACHE = bool(re.search(r"\szscale\s", out) and re.search(r"\stonemap\s", out))
+    except Exception:
+        _ZSCALE_CACHE = False
+    return _ZSCALE_CACHE
+
+
+HDR_TRANSFERS = {"arib-std-b67": "HLG", "smpte2084": "PQ"}
+
+
+def hdr_kind(video_info: dict) -> str:
+    """Return 'HLG' / 'PQ' for HDR sources (e.g. iPhone HDR / Dolby Vision clips), else ''."""
+    return HDR_TRANSFERS.get((video_info.get("color_transfer") or "").lower(), "")
+
+
+def hdr_to_sdr_filter(video_info: dict) -> str:
+    """Filter chain that converts an HDR source to normal BT.709 colours (no washed-out grey look)."""
+    kind = hdr_kind(video_info)
+    if not kind:
+        return ""
+    tin = "arib-std-b67" if kind == "HLG" else "smpte2084"
+    if has_zscale_tonemap():
+        return (
+            f"zscale=tin={tin}:pin=bt2020:min=bt2020nc:t=linear:npl=100,format=gbrpf32le,"
+            "zscale=p=bt709,tonemap=tonemap=mobius:desat=0,"
+            "zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
+        )
+    # Fallback when zscale is missing: fix the BT.2020 colours (no highlight tone-mapping)
+    return "colorspace=all=bt709:iall=bt2020:itrc=bt2020-10:fast=1:format=yuv420p"
+
+
 def _client_ip() -> str:
     fwd = request.headers.get("X-Forwarded-For", "")
     if fwd:
@@ -390,6 +439,7 @@ def require_pin(fn):
             return fn(*args, **kwargs)
         if (
             request.path.startswith("/batch/")
+            or request.path.startswith("/job/")
             or request.path.startswith("/telegram/")
             or request.path.startswith("/donor/")
         ):
@@ -1247,6 +1297,9 @@ def probe_video(path: str) -> dict:
         "audio_codec": "",
         "pix_fmt": "yuv420p",
         "bit_rate": 0,
+        "color_transfer": "",
+        "color_primaries": "",
+        "audio_channels": 0,
     }
     result = subprocess.run(
         [
@@ -1290,6 +1343,8 @@ def probe_video(path: str) -> dict:
             meta["height"] = h
             meta["video_codec"] = (s.get("codec_name") or "").lower()
             meta["pix_fmt"] = (s.get("pix_fmt") or "yuv420p").lower()
+            meta["color_transfer"] = (s.get("color_transfer") or "").lower()
+            meta["color_primaries"] = (s.get("color_primaries") or "").lower()
             vbr = s.get("bit_rate")
             if vbr:
                 try:
@@ -1305,6 +1360,10 @@ def probe_video(path: str) -> dict:
         elif ctype == "audio" and not meta["has_audio"]:
             meta["has_audio"] = True
             meta["audio_codec"] = (s.get("codec_name") or "").lower()
+            try:
+                meta["audio_channels"] = int(s.get("channels") or 0)
+            except (TypeError, ValueError):
+                meta["audio_channels"] = 0
             sr = s.get("sample_rate")
             if sr:
                 try:
@@ -1799,6 +1858,12 @@ def build_ffmpeg_command(
     if output_res != "keep" and max(orig_w, orig_h) > 1920:
         vf_parts.append("scale='if(gte(iw,ih),1920,-2)':'if(gte(iw,ih),-2,1920)':flags=lanczos")
 
+    # 0b. HDR (HLG/PQ, e.g. iPhone HDR) -> normal BT.709 colours so exports aren't washed out
+    hdr_src = hdr_kind(video_info)
+    hdr_filter = hdr_to_sdr_filter(video_info)
+    if hdr_filter:
+        vf_parts.append(hdr_filter)
+
     # 1. Optical wide-angle lens barrel distortion
     lens_factor = 1.0
     if lens_curve >= 0.002:
@@ -1947,7 +2012,20 @@ def build_ffmpeg_command(
     # --- Video + Audio Filtergraph & Stream Mapping (48 kHz Stereo AAC @ 192 kbps) ---
     vol_db = 0.0
     audio_bitrate = "192k" if is_apple else "160k"
-    if keep_audio:
+    # Keep the original audio untouched when no audio setting changes it (no re-compression loss)
+    audio_copy = (
+        keep_audio
+        and not use_ambient
+        and abs(speed - 1.0) < 0.0005
+        and abs(audio_pitch) < 0.1
+        and audio_lowpass >= 20000
+        and not audio_tweak
+        and (video_info.get("audio_codec") or "").lower() == "aac"
+        and 1 <= int(video_info.get("audio_channels") or 2) <= 2
+    )
+    if audio_copy:
+        cmd.extend(["-map", "0:v:0", "-vf", vf_chain, "-map", "0:a:0", "-c:a", "copy"])
+    elif keep_audio:
         af_parts = []
         pitch_factor = 1.0 + (audio_pitch / 100.0)
         if abs(audio_pitch) >= 0.1:
@@ -2182,6 +2260,8 @@ def build_ffmpeg_command(
     audio_parts = []
     if not keep_audio:
         audio_desc = "Removed"
+    elif audio_copy:
+        audio_desc = "Original (untouched copy)"
     else:
         audio_parts.append(f"48kHz/{audio_bitrate}")
         if abs(audio_pitch) >= 0.1:
@@ -2254,6 +2334,8 @@ def build_ffmpeg_command(
         "crf": crf,
         "donor_tracks": len(donor_mebx),
     }
+    if hdr_src:
+        summary["hdr_note"] = f"HDR ({hdr_src}) → normal colours"
     ctx = {
         "outp": outp,
         "out_mime": out_mime,
@@ -2267,8 +2349,45 @@ def build_ffmpeg_command(
         "top_meta_items": top_meta_items,
         "video_meta_items": video_meta_items,
         "summary": summary,
+        "src_offset": applied_trim_start,
+        "speed": speed,
     }
     return cmd, ctx
+
+
+class _FFResult:
+    def __init__(self, returncode: int, stderr: str):
+        self.returncode = returncode
+        self.stderr = stderr
+
+
+def _run_ffmpeg(cmd: list[str], expected_dur: float, on_progress=None):
+    """Run FFmpeg. With on_progress(fraction 0..1), reads FFmpeg's -progress output while it runs."""
+    if on_progress is None:
+        return subprocess.run(cmd, capture_output=True, text=True)
+
+    run_cmd = [cmd[0], "-progress", "pipe:1", "-nostats"] + cmd[1:]
+    err_path = os.path.join(JOB_ROOT, f"ffmpeg_err_{uuid.uuid4().hex}.log")
+    with open(err_path, "w+", encoding="utf-8", errors="replace") as err_fh:
+        proc = subprocess.Popen(run_cmd, stdout=subprocess.PIPE, stderr=err_fh, text=True)
+        try:
+            for line in proc.stdout:
+                key, _, val = line.strip().partition("=")
+                if key in {"out_time_us", "out_time_ms"} and expected_dur > 0:
+                    try:
+                        secs = int(val) / 1_000_000.0
+                    except ValueError:
+                        continue
+                    on_progress(max(0.0, min(0.99, secs / expected_dur)))
+        finally:
+            proc.wait()
+        err_fh.seek(0)
+        stderr = err_fh.read()
+    try:
+        os.remove(err_path)
+    except OSError:
+        pass
+    return _FFResult(proc.returncode, stderr)
 
 
 def run_ffmpeg_with_fallback(
@@ -2278,17 +2397,19 @@ def run_ffmpeg_with_fallback(
     form: dict,
     video_info: dict,
     donor_info: dict | None,
+    on_progress=None,
 ) -> tuple[bool, str, dict]:
     """Run FFmpeg; if donor mebx grafting fails on a quirky file, auto-retry cleanly without donor."""
     cmd, ctx = build_ffmpeg_command(inp, out_dir, uid, form, video_info, donor_info=donor_info)
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    exp_dur = float(ctx.get("expected_out_dur") or video_info.get("duration") or 0.0)
+    result = _run_ffmpeg(cmd, exp_dur, on_progress)
 
-    if result.returncode != 0 and ctx["used_donor"]:
+    if result.returncode != 0 and ctx.get("used_donor"):
         app.logger.warning("Donor grafting failed, retrying without donor: %s", result.stderr[-250:])
         if os.path.exists(ctx["outp"]):
             os.remove(ctx["outp"])
         cmd, ctx = build_ffmpeg_command(inp, out_dir, uid, form, video_info, donor_info=None)
-        result = subprocess.run(cmd, capture_output=True, text=True)
+        result = _run_ffmpeg(cmd, exp_dur, on_progress)
         if result.returncode == 0:
             ctx["summary"]["donor_note"] = "Donor track incompatible — exported clean without mebx"
 
@@ -2312,6 +2433,277 @@ def run_ffmpeg_with_fallback(
     ctx["out_size"] = out_size
     ctx["summary"]["size_mb"] = round(out_size / (1024 * 1024), 2)
     return True, "", ctx
+
+
+# =============================================================================
+# BEFORE / AFTER PREVIEW FRAMES
+# =============================================================================
+
+PREVIEW_SCALE = "scale='if(gte(iw,ih),min(1920,iw),-2)':'if(gte(iw,ih),-2,min(1920,ih))':flags=lanczos"
+
+
+def extract_preview_frame(src: str, dst: str, at_sec: float, pre_filter: str = "") -> bool:
+    """Save one sharp JPEG frame (max 1920px) from a video at `at_sec` seconds."""
+    vf = f"{pre_filter},{PREVIEW_SCALE}" if pre_filter else PREVIEW_SCALE
+    cmd = [
+        "ffmpeg", "-y", "-v", "error", "-threads", "1",
+        "-ss", f"{max(0.0, at_sec):.3f}", "-i", src,
+        "-frames:v", "1", "-vf", vf, "-q:v", "2", dst,
+    ]
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+    except subprocess.TimeoutExpired:
+        return False
+    return res.returncode == 0 and os.path.isfile(dst) and os.path.getsize(dst) > 0
+
+
+def make_before_after(src: str, out_video: str, ctx: dict, video_info: dict, dest_dir: str) -> bool:
+    """Grab the same moment from the upload and the export so quality can be compared."""
+    out_dur = float(ctx.get("expected_out_dur") or 0.0)
+    if out_dur <= 0:
+        out_dur = probe_video(out_video).get("duration", 0.0)
+    after_t = out_dur * 0.5 if out_dur > 0 else 0.0
+    before_t = float(ctx.get("src_offset") or 0.0) + after_t * float(ctx.get("speed") or 1.0)
+    # HDR uploads are shown with the same colour conversion so the comparison is fair
+    pre = hdr_to_sdr_filter(video_info)
+    ok_b = extract_preview_frame(src, os.path.join(dest_dir, "before.jpg"), before_t, pre)
+    # iPhone-style sideways .MOV is stored landscape + a rotation flag: turn the preview upright
+    after_pre = ""
+    if ctx.get("sideways_active"):
+        out_info = probe_video(out_video)
+        if out_info.get("width", 0) > out_info.get("height", 0):
+            after_pre = "transpose=1"
+    ok_a = extract_preview_frame(out_video, os.path.join(dest_dir, "after.jpg"), after_t, after_pre)
+    return ok_b and ok_a
+
+
+# =============================================================================
+# BACKGROUND JOBS (exports run outside the web request -> no 5-minute timeout)
+# =============================================================================
+
+JOB_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+JOB_TTL_SECONDS = 60 * 60
+_JOBS: dict[str, dict] = {}
+_JOBS_LOCK = threading.Lock()
+
+
+def _job_set(job_id: str, **fields) -> None:
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id)
+        if job is not None:
+            job.update(fields)
+
+
+def _job_get(job_id: str) -> dict | None:
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id)
+        return dict(job) if job is not None else None
+
+
+def cleanup_old_jobs() -> None:
+    now = time.time()
+    with _JOBS_LOCK:
+        expired = [
+            jid for jid, j in _JOBS.items()
+            if j.get("state") in {"done", "error"} and now - j.get("created", now) > JOB_TTL_SECONDS
+        ]
+        for jid in expired:
+            _JOBS.pop(jid, None)
+        active = set(_JOBS.keys())
+    try:
+        for name in os.listdir(JOB_ROOT):
+            path = os.path.join(JOB_ROOT, name)
+            if os.path.isdir(path) and name not in active:
+                if now - os.path.getmtime(path) > JOB_TTL_SECONDS or JOB_ID_RE.match(name):
+                    shutil.rmtree(path, ignore_errors=True)
+    except OSError:
+        pass
+
+
+def start_job(kind: str, target, *args) -> str:
+    """Create a job record + folder and run `target(job_id, *args)` in a background thread."""
+    cleanup_old_jobs()
+    job_id = uuid.uuid4().hex
+    with _JOBS_LOCK:
+        _JOBS[job_id] = {
+            "kind": kind,
+            "state": "running",
+            "progress": 0,
+            "stage": "Starting...",
+            "error": "",
+            "result": None,
+            "created": time.time(),
+        }
+    os.makedirs(os.path.join(JOB_ROOT, job_id), exist_ok=True)
+
+    def runner():
+        try:
+            target(job_id, *args)
+        except Exception as exc:  # never leave a job stuck on "running"
+            app.logger.exception("Job %s crashed", job_id)
+            _job_set(job_id, state="error", error=f"Export crashed: {exc}")
+
+    threading.Thread(target=runner, daemon=True).start()
+    return job_id
+
+
+def _progress_cb(job_id: str):
+    def cb(frac: float) -> None:
+        _job_set(job_id, progress=int(round(frac * 100)), stage="Rendering")
+    return cb
+
+
+def _single_job_worker(job_id: str, inp: str, form: dict) -> None:
+    job_dir = os.path.join(JOB_ROOT, job_id)
+    try:
+        _job_set(job_id, stage="Analyzing")
+        video_info = probe_video(inp)
+        donor_info = get_active_donor()
+        ok, err_tail, ctx = run_ffmpeg_with_fallback(
+            inp, job_dir, "export", form, video_info, donor_info, on_progress=_progress_cb(job_id)
+        )
+        if not ok:
+            _job_set(job_id, state="error", error=f"Video processing failed: {err_tail}")
+            return
+
+        _job_set(job_id, progress=99, stage="Making preview")
+        has_preview = make_before_after(inp, ctx["outp"], ctx, video_info, job_dir)
+
+        summary = ctx["summary"]
+        tg_ok = None
+        tg_msg = ""
+        if form.get("tg_send") == "on":
+            _job_set(job_id, stage="Sending to Telegram")
+            tg_token, tg_chat_id = resolve_telegram_creds(form)
+            tg_ok, tg_msg = telegram_send_document(
+                tg_token, tg_chat_id, ctx["outp"], ctx["download_name"],
+                caption=format_tg_caption(summary),
+            )
+            summary["telegram"] = tg_msg
+
+        result = {
+            "filename": ctx["download_name"],
+            "download_url": f"/job/{job_id}/file",
+            "summary": summary,
+            "tg_ok": tg_ok,
+            "tg_msg": "" if tg_ok else tg_msg,
+        }
+        if has_preview:
+            result["preview_before"] = f"/job/{job_id}/preview/before"
+            result["preview_after"] = f"/job/{job_id}/preview/after"
+        _job_set(
+            job_id, state="done", progress=100, stage="Done", result=result,
+            file_path=ctx["outp"], file_name=ctx["download_name"], file_mime=ctx["out_mime"],
+        )
+    finally:
+        if os.path.exists(inp):
+            os.remove(inp)
+
+
+def render_batch_variant(batch_id: str, idx: int, on_progress=None, preview_dir: str | None = None):
+    """Render one batch variant. Returns (json_payload, http_status)."""
+    if not BATCH_ID_RE.match(batch_id):
+        return {"error": "Invalid batch ID."}, 400
+
+    batch_dir = os.path.join(BATCH_ROOT, batch_id)
+    manifest_path = os.path.join(batch_dir, "manifest.json")
+    if not os.path.isfile(manifest_path):
+        return {"error": "Batch expired or not found. Please upload again."}, 404
+
+    with open(manifest_path, "r", encoding="utf-8") as mf:
+        manifest = json.load(mf)
+
+    variants = manifest.get("variants", [])
+    if idx < 0 or idx >= len(variants):
+        return {"error": "Variant index out of range."}, 400
+
+    inp = manifest["input_path"]
+    if not os.path.isfile(inp):
+        return {"error": "Source video missing. Please upload again."}, 404
+
+    out_dir = os.path.join(batch_dir, "out")
+    os.makedirs(out_dir, exist_ok=True)
+
+    existing_names = {
+        info.get("filename", "") for info in manifest.get("rendered", {}).values()
+    }
+    variant_form = dict(variants[idx])
+    uid = f"v{idx}_{uuid.uuid4().hex[:8]}"
+    donor_info = get_active_donor()
+
+    ok, err_tail, ctx = run_ffmpeg_with_fallback(
+        inp, out_dir, uid, variant_form, manifest["video_info"], donor_info, on_progress=on_progress
+    )
+    if not ok:
+        return {"error": f"FFmpeg failed on video #{idx + 1}: {err_tail}"}, 500
+
+    download_name = ctx["download_name"]
+    summary = ctx["summary"]
+    outp = ctx["outp"]
+    out_mime = ctx["out_mime"]
+
+    if download_name in existing_names:
+        root, ext = os.path.splitext(download_name)
+        download_name = f"{root}_{idx + 1}{ext}"
+        summary["filename"] = download_name
+
+    has_preview = False
+    if preview_dir:
+        has_preview = make_before_after(inp, outp, ctx, manifest["video_info"], preview_dir)
+
+    tg_ok = None
+    tg_msg = ""
+    if manifest.get("tg_send"):
+        src_lbl = manifest.get("source_name", "")
+        prefix = f"[{src_lbl} • #{idx + 1}/{len(variants)}] " if src_lbl else f"[#{idx + 1}/{len(variants)}] "
+        tg_ok, tg_msg = telegram_send_document(
+            manifest.get("tg_token", "") or ENV_TG_TOKEN,
+            manifest.get("tg_chat_id", "") or ENV_TG_CHAT_ID,
+            outp,
+            download_name,
+            caption=format_tg_caption(summary, prefix=prefix),
+        )
+
+    # Re-read the manifest right before saving so nothing written meanwhile is lost
+    with open(manifest_path, "r", encoding="utf-8") as mf:
+        manifest = json.load(mf)
+    manifest.setdefault("rendered", {})[str(idx)] = {
+        "disk_path": outp,
+        "filename": download_name,
+        "mime": out_mime,
+        "size_mb": summary["size_mb"],
+        "summary": summary,
+        "tg_ok": tg_ok,
+        "tg_msg": tg_msg,
+    }
+    with open(manifest_path, "w", encoding="utf-8") as mf:
+        json.dump(manifest, mf)
+
+    payload = {
+        "index": idx,
+        "filename": download_name,
+        "download_url": f"/batch/{batch_id}/file/{idx}",
+        "telegram_url": f"/batch/{batch_id}/telegram/{idx}",
+        "tg_ok": tg_ok,
+        "tg_msg": tg_msg,
+        "summary": summary,
+        "_has_preview": has_preview,
+    }
+    return payload, 200
+
+
+def _batch_job_worker(job_id: str, batch_id: str, idx: int) -> None:
+    job_dir = os.path.join(JOB_ROOT, job_id)
+    payload, status = render_batch_variant(
+        batch_id, idx, on_progress=_progress_cb(job_id), preview_dir=job_dir
+    )
+    if status != 200:
+        _job_set(job_id, state="error", error=payload.get("error", "Render failed."))
+        return
+    if payload.pop("_has_preview", False):
+        payload["preview_before"] = f"/job/{job_id}/preview/before"
+        payload["preview_after"] = f"/job/{job_id}/preview/after"
+    _job_set(job_id, state="done", progress=100, stage="Done", result=payload)
 
 
 # =============================================================================
@@ -2553,85 +2945,83 @@ def batch_start():
 @app.route("/batch/<batch_id>/render/<int:idx>", methods=["POST"])
 @require_pin
 def batch_render_one(batch_id: str, idx: int):
+    payload, status = render_batch_variant(batch_id, idx)
+    payload.pop("_has_preview", None)
+    return jsonify(payload), status
+
+
+@app.route("/batch/<batch_id>/render/<int:idx>/start", methods=["POST"])
+@require_pin
+def batch_render_start(batch_id: str, idx: int):
+    """Start rendering one batch variant in the background; poll /job/<job_id> for progress."""
     if not BATCH_ID_RE.match(batch_id):
         return jsonify({"error": "Invalid batch ID."}), 400
-
-    batch_dir = os.path.join(BATCH_ROOT, batch_id)
-    manifest_path = os.path.join(batch_dir, "manifest.json")
-    if not os.path.isfile(manifest_path):
+    if not os.path.isfile(os.path.join(BATCH_ROOT, batch_id, "manifest.json")):
         return jsonify({"error": "Batch expired or not found. Please upload again."}), 404
+    job_id = start_job("batch", _batch_job_worker, batch_id, idx)
+    return jsonify({"job_id": job_id})
 
-    with open(manifest_path, "r", encoding="utf-8") as mf:
-        manifest = json.load(mf)
 
-    variants = manifest.get("variants", [])
-    if idx < 0 or idx >= len(variants):
-        return jsonify({"error": "Variant index out of range."}), 400
+@app.route("/job/start", methods=["POST"])
+@require_pin
+def job_start():
+    """Upload one video and export it in the background; poll /job/<job_id> for progress."""
+    f = request.files.get("video")
+    if not f or not f.filename:
+        return jsonify({"error": "No video file uploaded."}), 400
 
-    inp = manifest["input_path"]
-    if not os.path.isfile(inp):
-        return jsonify({"error": "Source video missing. Please upload again."}), 404
+    ext = os.path.splitext(f.filename)[1].lower()
+    if ext not in {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}:
+        ext = ".mp4"
+    inp = os.path.join(UPLOAD, uuid.uuid4().hex + ext)
+    f.save(inp)
 
-    out_dir = os.path.join(batch_dir, "out")
-    os.makedirs(out_dir, exist_ok=True)
+    job_id = start_job("single", _single_job_worker, inp, request.form.to_dict())
+    return jsonify({"job_id": job_id})
 
-    existing_names = {
-        info.get("filename", "") for info in manifest.get("rendered", {}).values()
-    }
-    variant_form = dict(variants[idx])
-    uid = f"v{idx}_{uuid.uuid4().hex[:8]}"
-    donor_info = get_active_donor()
 
-    ok, err_tail, ctx = run_ffmpeg_with_fallback(
-        inp, out_dir, uid, variant_form, manifest["video_info"], donor_info
-    )
-    if not ok:
-        return jsonify({"error": f"FFmpeg failed on video #{idx + 1}: {err_tail}"}), 500
-
-    download_name = ctx["download_name"]
-    summary = ctx["summary"]
-    outp = ctx["outp"]
-    out_mime = ctx["out_mime"]
-
-    if download_name in existing_names:
-        root, ext = os.path.splitext(download_name)
-        download_name = f"{root}_{idx + 1}{ext}"
-        summary["filename"] = download_name
-
-    tg_ok = None
-    tg_msg = ""
-    if manifest.get("tg_send"):
-        src_lbl = manifest.get("source_name", "")
-        prefix = f"[{src_lbl} • #{idx + 1}/{len(variants)}] " if src_lbl else f"[#{idx + 1}/{len(variants)}] "
-        tg_ok, tg_msg = telegram_send_document(
-            manifest.get("tg_token", "") or ENV_TG_TOKEN,
-            manifest.get("tg_chat_id", "") or ENV_TG_CHAT_ID,
-            outp,
-            download_name,
-            caption=format_tg_caption(summary, prefix=prefix),
-        )
-
-    manifest["rendered"][str(idx)] = {
-        "disk_path": outp,
-        "filename": download_name,
-        "mime": out_mime,
-        "size_mb": summary["size_mb"],
-        "summary": summary,
-        "tg_ok": tg_ok,
-        "tg_msg": tg_msg,
-    }
-    with open(manifest_path, "w", encoding="utf-8") as mf:
-        json.dump(manifest, mf)
-
+@app.route("/job/<job_id>", methods=["GET"])
+@require_pin
+def job_status(job_id: str):
+    if not JOB_ID_RE.match(job_id):
+        return jsonify({"error": "Invalid job ID."}), 400
+    job = _job_get(job_id)
+    if job is None:
+        return jsonify({"error": "Export not found. The server may have restarted. Please try again."}), 404
     return jsonify({
-        "index": idx,
-        "filename": download_name,
-        "download_url": f"/batch/{batch_id}/file/{idx}",
-        "telegram_url": f"/batch/{batch_id}/telegram/{idx}",
-        "tg_ok": tg_ok,
-        "tg_msg": tg_msg,
-        "summary": summary,
+        "state": job["state"],
+        "progress": job["progress"],
+        "stage": job["stage"],
+        "error": job["error"],
+        "result": job["result"],
     })
+
+
+@app.route("/job/<job_id>/file", methods=["GET"])
+@require_pin
+def job_download_file(job_id: str):
+    if not JOB_ID_RE.match(job_id):
+        return "Invalid job ID.", 400
+    job = _job_get(job_id)
+    if not job or job.get("state") != "done" or not os.path.isfile(job.get("file_path", "")):
+        return "Video not found or expired. Please export again.", 404
+    return send_file(
+        job["file_path"],
+        mimetype=job.get("file_mime") or "video/mp4",
+        as_attachment=True,
+        download_name=job.get("file_name") or "video.mp4",
+    )
+
+
+@app.route("/job/<job_id>/preview/<which>", methods=["GET"])
+@require_pin
+def job_preview(job_id: str, which: str):
+    if not JOB_ID_RE.match(job_id) or which not in {"before", "after"}:
+        return "Not found.", 404
+    path = os.path.join(JOB_ROOT, job_id, f"{which}.jpg")
+    if not os.path.isfile(path):
+        return "Preview not found.", 404
+    return send_file(path, mimetype="image/jpeg", max_age=0)
 
 
 @app.route("/batch/<batch_id>/telegram/<int:idx>", methods=["POST"])
