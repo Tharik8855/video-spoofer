@@ -6,17 +6,25 @@ import random
 import re
 import struct
 import subprocess
+import tempfile
 import uuid
 from datetime import datetime, timedelta, timezone
-from .config import JOB_ROOT, logger
+
+from . import look
+from .config import JOB_ROOT, RENDER_TIMEOUT, logger
 from .container import scrub_video_leaks
-from .media import has_hevc_encoder, hdr_kind, hdr_to_sdr_filter
+from .media import (
+    has_hevc_encoder,
+    hdr_kind,
+    hdr_to_sdr_filter,
+    inspect_export,
+)
 from .presets import (
-    LOW_BITRATE_PROFILES,
     BITRATE_PROFILES,
     CITY_PRESETS,
     DEVICE_PRESETS,
     FPS_OPTIONS,
+    LOW_BITRATE_PROFILES,
     MIX_DEVICE_KEYS,
     clean_meta,
     enforce_device_software,
@@ -91,7 +99,7 @@ def resolve_target_dimensions(orig_w: int, orig_h: int, output_res: str) -> tupl
 
 
 def resolve_recording_time(form: dict, city_tz_minutes: int | None) -> tuple[datetime | None, int]:
-    time_mode = form.get("time_mode", "daytime")
+    time_mode = form.get("time_mode", "strip")
     tz_raw = form.get("tz_offset", "auto")
     if tz_raw == "auto":
         if city_tz_minutes is not None:
@@ -265,16 +273,16 @@ def generate_batch_configs(base_form: dict, count: int, mirrored_count: int, int
 
     mix_devices = base_form.get("mix_devices") == "on"
     remove_audio = base_form.get("remove_audio") == "on"
-    base_device = base_form.get("device_preset", "iphone16pro")
+    base_device = base_form.get("device_preset", "strip")
     native_mov = base_form.get("native_mov", "on") == "on"
-    iphone_sideways = base_form.get("iphone_sideways", "on") == "on"
-    graft_donor = base_form.get("graft_donor", "on") == "on"
+    iphone_sideways = base_form.get("iphone_sideways", "off") == "on"
+    graft_donor = base_form.get("graft_donor", "off") == "on"
     video_codec = base_form.get("video_codec", "h264")
     output_res = base_form.get("output_res", "keep")
     bitrate_cap = base_form.get("bitrate_cap", "crf_unlim")
     location_preset = base_form.get("location_preset", "off")
     gps_jitter = base_form.get("gps_jitter") == "on"
-    time_mode = base_form.get("time_mode", "daytime")
+    time_mode = base_form.get("time_mode", "strip")
     tz_offset = base_form.get("tz_offset", "auto")
     browser_tz = base_form.get("browser_tz_offset", "0")
     custom_dt = base_form.get("custom_datetime", "")
@@ -346,6 +354,7 @@ def generate_batch_configs(base_form: dict, count: int, mirrored_count: int, int
             "split_tone": f"{round(random.uniform(*p['split']), 3):.3f}",
             "bitrate_cap": v_bitrate,
             "output_res": output_res,
+            "auto_downscale": base_form.get("auto_downscale", "off"),
             "rotate_deg": f"{round(rot_sign * random.uniform(*p['rot']), 1):.1f}",
             "drift_px": str(random.randint(*p["drift"])),
             "_drift_fx": f"{round(random.uniform(1.2, 2.3), 2):.2f}",
@@ -374,7 +383,7 @@ def generate_batch_configs(base_form: dict, count: int, mirrored_count: int, int
             "custom_filename": "",
             "_img_num": str(img_num),
             "location_preset": location_preset,
-            "gps_jitter": "on" if (gps_jitter or location_preset != "off") else "off",
+            "gps_jitter": "on" if gps_jitter else "off",
             "custom_lat": custom_lat,
             "custom_lon": custom_lon,
             "custom_alt": custom_alt,
@@ -384,10 +393,15 @@ def generate_batch_configs(base_form: dict, count: int, mirrored_count: int, int
             "custom_datetime": custom_dt,
             "_batch_mins_ago": str(used_mins_ago[i]),
             "_batch_time_jitter_sec": str((i - count // 2) * random.randint(180, 540)),
-            "strip_x264_sei": "on",
-            "clean_container": "on",
+            "strip_x264_sei": base_form.get("strip_x264_sei", "off"),
+            "clean_container": base_form.get("clean_container", "off"),
             "crf": str(random.randint(*p["crf"])),
         }
+        if base_form.get("batch_timing") != "on":
+            cfg.update(speed="1", trim_start="0", trim_end="0")
+        if base_form.get("batch_audio") != "on":
+            cfg.update(audio_pitch="0", audio_lowpass="20000", audio_tweak="off", ambient_noise="off")
+        cfg.update({k: base_form[k] for k in look.LOOK_FIELDS if k in base_form})
         variants.append(cfg)
 
     return variants
@@ -400,16 +414,20 @@ def build_ffmpeg_command(
     form: dict,
     video_info: dict,
     donor_info: dict | None = None,
+    grade: dict | None = None,
 ) -> tuple[list[str], dict]:
     """Build FFmpeg command + execution metadata dict."""
-    # --- FAST PATH: 100% Lossless Stream Copy (Zero quality drop, strips all metadata & AI/C2PA tags) ---
+    if not video_info.get("width") or not video_info.get("height"):
+        raise ValueError("No readable video stream. Choose a valid video file.")
     if form.get("lossless_copy") == "on":
         remove_audio = form.get("remove_audio") == "on"
         keep_audio = (not remove_audio) and video_info.get("has_audio", False)
         vcodec = (video_info.get("video_codec") or "").lower()
         acodec = (video_info.get("audio_codec") or "").lower()
-        can_vcopy = vcodec in {"h264", "hevc", "h265"}
-        can_acopy = acodec in {"aac", "mp3", "alac", ""}
+        if vcodec not in {"h264", "hevc", "h265"}:
+            raise ValueError(f"Stream copy cannot export {vcodec or 'unknown video'} to MP4 here. Disable stream copy to re-encode.")
+        if keep_audio and acodec not in {"aac", "mp3", "alac"}:
+            raise ValueError(f"Stream copy cannot copy {acodec or 'unknown audio'}. Remove audio or disable stream copy.")
 
         outp = os.path.join(out_dir, f"{uid}.mp4")
         custom_name = sanitize_filename(form.get("custom_filename", ""), ".mp4")
@@ -424,29 +442,15 @@ def build_ffmpeg_command(
         else:
             cmd.append("-an")
 
-        if can_vcopy:
-            cmd.extend(["-c:v", "copy"])
-            if vcodec in {"hevc", "h265"}:
-                cmd.extend(["-tag:v", "hvc1"])
-        else:
-            cmd.extend(["-c:v", "libx264", "-crf", "14", "-preset", "veryfast", "-pix_fmt", "yuv420p"])
-
+        cmd.extend(["-c:v", "copy"])
+        if vcodec in {"hevc", "h265"}:
+            cmd.extend(["-tag:v", "hvc1"])
         if keep_audio:
-            if can_acopy:
-                cmd.extend(["-c:a", "copy"])
-            else:
-                cmd.extend(["-c:a", "aac", "-b:a", "256k"])
-
+            cmd.extend(["-c:a", "copy", "-map_metadata:s:a", "-1"])
         cmd.extend([
-            "-map_metadata", "-1",
-            "-map_metadata:s:v", "-1",
-            "-map_chapters", "-1",
-            "-movflags", "+faststart",
-            "-f", "mp4", outp,
+            "-map_metadata", "-1", "-map_metadata:s:v", "-1",
+            "-map_chapters", "-1", "-movflags", "+faststart", "-f", "mp4", outp,
         ])
-        if keep_audio:
-            cmd.insert(-2, "-map_metadata:s:a")
-            cmd.insert(-2, "-1")
 
         w = video_info.get("width", 0)
         h = video_info.get("height", 0)
@@ -454,18 +458,18 @@ def build_ffmpeg_command(
         summary = {
             "filename": download_name,
             "mirrored": False,
-            "device": "Stripped (Clean IG-Safe MP4)",
+            "device": "No device preset",
             "lens": "-",
             "location": "Off",
             "recorded": "Stripped",
-            "geometry": "Untouched (0% loss)",
-            "physics": "100% Lossless Stream Copy" if can_vcopy else "CRF 14 Visually Lossless",
+            "geometry": "Unchanged",
+            "physics": "Stream copy",
             "resample": f"Original ({res_str})",
             "grain": "0 (Original)",
             "fps_speed": "1.000x / Original fps",
-            "audio": "Original (Lossless Copy)" if (keep_audio and can_acopy) else ("256k AAC" if keep_audio else "Removed"),
-            "container": "MP4 (+faststart • Clean Metadata)",
-            "crf": "Lossless" if can_vcopy else 14,
+            "audio": "Original (stream copy)" if keep_audio else "Removed",
+            "container": "MP4 (stream copy)",
+            "crf": None,
             "donor_tracks": 0,
         }
         ctx = {
@@ -475,7 +479,11 @@ def build_ffmpeg_command(
             "is_apple_clean": False,
             "use_mov": False,
             "clean_container": False,  # NEVER binary-patch clean MP4 exports!
-            "expected_out_dur": video_info.get("duration", 0.0),
+            "expected_out_dur": video_info.get("video_duration") or video_info.get("duration", 0.0),
+            "expected_video": vcodec,
+            "expected_audio": acodec if keep_audio else "",
+            "expected_size": (w, h),
+            "stream_copy": True,
             "sideways_active": False,
             "used_donor": False,
             "top_meta_items": [],
@@ -510,10 +518,11 @@ def build_ffmpeg_command(
     if output_res not in {"1080p", "720p", "keep"}:
         output_res = "keep"
 
-    # A fixed low bitrate can't hold 4K detail (very blocky): export those at 1080p instead
+    # Only reduce resolution if the user explicitly selected the low-bitrate safeguard.
     low_bitrate_downscaled = False
     if (
         output_res == "keep"
+        and form.get("auto_downscale") == "on"
         and bitrate_key in LOW_BITRATE_PROFILES
         and max(video_info.get("width", 0), video_info.get("height", 0)) > 1920
     ):
@@ -527,23 +536,23 @@ def build_ffmpeg_command(
     drift_phase_x = parse_float(form.get("_drift_px"), 0.0, 0.0, 6.28)
     drift_phase_y = parse_float(form.get("_drift_py"), 0.0, 0.0, 6.28)
     resample_pct = parse_int(form.get("resample_pct"), 100, 70, 100)
-    fps_key = form.get("target_fps", "30")
+    fps_key = form.get("target_fps", "orig")
     if fps_key not in FPS_OPTIONS:
-        fps_key = "30"
+        fps_key = "orig"
     target_fps = FPS_OPTIONS[fps_key]
 
-    speed = parse_float(form.get("speed"), 1.02, 0.95, 1.05)
-    trim_start = parse_float(form.get("trim_start"), 0.1, 0.0, 1.0)
-    trim_end = parse_float(form.get("trim_end"), 0.1, 0.0, 1.0)
-    audio_pitch = parse_float(form.get("audio_pitch"), 1.0, -3.0, 3.0)
-    audio_lowpass = parse_int(form.get("audio_lowpass"), 15000, 12000, 20000)
+    speed = parse_float(form.get("speed"), 1.0, 0.95, 1.05)
+    trim_start = parse_float(form.get("trim_start"), 0.0, 0.0, 1.0)
+    trim_end = parse_float(form.get("trim_end"), 0.0, 0.0, 1.0)
+    audio_pitch = parse_float(form.get("audio_pitch"), 0.0, -3.0, 3.0)
+    audio_lowpass = parse_int(form.get("audio_lowpass"), 20000, 12000, 20000)
     audio_tweak = form.get("audio_tweak") == "on"
     ambient_noise = form.get("ambient_noise") == "on"
     ambient_amp = parse_float(form.get("_ambient_amp"), 0.0016, 0.0005, 0.005)
     remove_audio = form.get("remove_audio") == "on"
 
-    # Metadata & Device (2026 iOS 26.x defaults)
-    device_preset = form.get("device_preset", "iphone16pro")
+    # Device tags are opt-in, independent of the colour reference.
+    device_preset = form.get("device_preset", "strip")
     lens_model = ""
     focal35 = ""
     if device_preset in DEVICE_PRESETS:
@@ -562,11 +571,11 @@ def build_ffmpeg_command(
     is_apple = device_preset != "strip" and meta_make.lower() == "apple"
     is_samsung = device_preset != "strip" and meta_make.lower() == "samsung"
 
-    clean_container = form.get("clean_container", "on") == "on"
-    strip_x264_sei = form.get("strip_x264_sei", "on") == "on"
+    clean_container = form.get("clean_container", "off") == "on"
+    strip_x264_sei = form.get("strip_x264_sei", "off") == "on"
     native_mov = form.get("native_mov", "on") == "on"
-    iphone_sideways = form.get("iphone_sideways", "on") == "on"
-    graft_donor = form.get("graft_donor", "on") == "on"
+    iphone_sideways = form.get("iphone_sideways", "off") == "on"
+    graft_donor = form.get("graft_donor", "off") == "on"
     req_codec = (form.get("video_codec") or "h264").lower()
     use_hevc = (req_codec == "hevc") and has_hevc_encoder()
     crf = parse_int(form.get("crf"), 16, 12, 28)
@@ -608,11 +617,8 @@ def build_ffmpeg_command(
     raw_fmt_dur = video_info.get("duration", 0.0)
     raw_v_dur = video_info.get("video_duration", 0.0) or raw_fmt_dur
     raw_a_dur = video_info.get("audio_duration", 0.0)
-    # Match video length to audio length when source audio is shorter (prevents silent tail giveaway)
-    if keep_audio and raw_a_dur > 0.5 and raw_v_dur > 0.5:
-        duration = min(raw_v_dur, raw_a_dur)
-    else:
-        duration = raw_v_dur or raw_fmt_dur
+    # The picture determines the edit length. Short soundtracks may end in silence.
+    duration = raw_v_dur or raw_fmt_dur
 
     orig_w = video_info["width"]
     orig_h = video_info["height"]
@@ -631,12 +637,12 @@ def build_ffmpeg_command(
             applied_trim_start = round(trim_start, 2)
             applied_trim_end = round(trim_end, 2)
 
-    trimmed_dur = max(0.5, duration - applied_trim_start - applied_trim_end) if duration > 0 else 0.0
+    trimmed_dur = max(0.0, duration - applied_trim_start - applied_trim_end) if duration > 0 else 0.0
     expected_out_dur = round(trimmed_dur / speed, 3) if trimmed_dur > 0 else 0.0
 
     # Sideways iPhone encoding applies to Apple .MOV vertical videos (height > width)
     is_portrait_out = target_h > target_w
-    sideways_active = use_mov and is_apple and iphone_sideways and is_portrait_out
+    sideways_active = use_mov and is_apple and iphone_sideways and clean_container and is_portrait_out
 
     # Steady 1-second GOP spacing matching Apple VideoToolbox
     gop = 60 if fps_key == "60" else (24 if fps_key in {"24", "23.976"} else 30)
@@ -652,6 +658,9 @@ def build_ffmpeg_command(
     hdr_filter = hdr_to_sdr_filter(video_info)
     if hdr_filter:
         vf_parts.append(hdr_filter)
+
+    if grade and (grade["strength"] or grade["tone"]):
+        vf_parts.append(look.grade_filter(grade))
 
     # 1. Optical wide-angle lens barrel distortion
     lens_factor = 1.0
@@ -745,8 +754,11 @@ def build_ffmpeg_command(
     else:
         vf_parts.append("setsar=1")
 
-    # 7. Crisp native-resolution CMOS sensor grain on top
-    if grain > 0:
+    # Adaptive grain replaces manual/batch grain to avoid doubling the noise.
+    if grade and grade["grain"]:
+        grain = grade["grain"]
+        vf_parts.append(f"noise=c0s={grain}:c0f=t+u")
+    elif grain > 0:
         base_flag = "a" if grain_style == "cmos" else "u"
         flags = f"t+{base_flag}" if temporal_grain else base_flag
         vf_parts.append(f"noise=alls={grain}:allf={flags}")
@@ -767,7 +779,7 @@ def build_ffmpeg_command(
     cmd = ["ffmpeg", "-y", "-threads", "1", "-filter_threads", "1", "-filter_complex_threads", "1"]
     if applied_trim_start > 0:
         cmd.extend(["-ss", f"{applied_trim_start:.2f}"])
-    if trimmed_dur > 0 and (applied_trim_end > 0 or (keep_audio and raw_a_dur > 0.5 and raw_a_dur + 0.04 < raw_v_dur)):
+    if trimmed_dur > 0 and applied_trim_end > 0:
         cmd.extend(["-t", f"{trimmed_dur:.3f}"])
     cmd.extend(["-i", inp])
     use_ambient = keep_audio and ambient_noise
@@ -793,7 +805,7 @@ def build_ffmpeg_command(
     ):
         donor_mebx = list(donor_info["mebx_indices"])
         donor_input_idx = next_input_idx
-        if expected_out_dur > 0.5:
+        if expected_out_dur > 0:
             cmd.extend(["-t", f"{expected_out_dur:.3f}"])
         cmd.extend(["-i", donor_info["path"]])
         next_input_idx += 1
@@ -805,6 +817,8 @@ def build_ffmpeg_command(
     audio_copy = (
         keep_audio
         and not use_ambient
+        and not applied_trim_start and not applied_trim_end
+        and (not raw_a_dur or not duration or abs(raw_a_dur - duration) <= 0.04)
         and abs(speed - 1.0) < 0.0005
         and abs(audio_pitch) < 0.1
         and audio_lowpass >= 20000
@@ -838,7 +852,7 @@ def build_ffmpeg_command(
             af_parts.append("highpass=f=25")
 
         af_parts.append("aformat=sample_rates=48000:channel_layouts=stereo")
-        audio_sync_tail = f",apad,atrim=0:{expected_out_dur:.3f},asetpts=PTS-STARTPTS" if expected_out_dur > 0.5 else ""
+        audio_sync_tail = f",apad,atrim=0:{expected_out_dur:.3f},asetpts=PTS-STARTPTS" if expected_out_dur > 0 else ""
 
         if use_ambient:
             a_chain = ",".join(af_parts)
@@ -882,7 +896,7 @@ def build_ffmpeg_command(
     else:
         if use_mov and is_apple:
             cmd.extend([
-                "-c:v", "libx264", "-profile:v", "high", "-level:v", "4.1",
+                "-c:v", "libx264", "-profile:v", "high",
                 "-bf", "0", "-refs", "2", "-g", str(gop), "-keyint_min", str(gop), "-sc_threshold", "0",
                 "-pix_fmt", "yuv420p", "-preset", "medium",
                 "-x264-params",
@@ -1041,7 +1055,7 @@ def build_ffmpeg_command(
             cmd.extend(["-metadata", f"location-eng={iso_short}"])
         gps_summary = f"{loc_label} ({lat:.4f}, {lon:.4f})"
 
-    if expected_out_dur > 0.5:
+    if expected_out_dur > 0:
         cmd.extend(["-t", f"{expected_out_dur:.3f}"])
     cmd.extend(["-f", "mov" if use_mov else "mp4", outp])
 
@@ -1102,6 +1116,8 @@ def build_ffmpeg_command(
         container_flags.append("BT.709")
 
     style_lbl = "CMOS" if grain_style == "cmos" else "Unif"
+    if grade and grade["grain"]:
+        style_lbl = "Adaptive luma"
     summary = {
         "filename": download_name,
         "mirrored": hflip,
@@ -1120,13 +1136,17 @@ def build_ffmpeg_command(
         "fps_speed": f"{speed:.3f}x / {fps_key if fps_key != 'orig' else 'Orig'} fps (GOP {gop})",
         "audio": audio_desc,
         "container": " • ".join(container_flags),
-        "crf": crf,
+        "crf": None if target_bv else crf,
         "donor_tracks": len(donor_mebx),
     }
+    if grade:
+        summary["look"] = grade
+    if output_res == "keep" and bitrate_key in LOW_BITRATE_PROFILES and max(orig_w, orig_h) > 1920:
+        summary["res_note"] = "Source dimensions retained. The selected bitrate may reduce fine detail."
     if hdr_src:
         summary["hdr_note"] = f"HDR ({hdr_src}) → normal colours"
     if low_bitrate_downscaled:
-        summary["res_note"] = "4K → 1080p (chosen bitrate too low for 4K)"
+        summary["res_note"] = "Reduced to 1080p for the selected bitrate. Choose uncapped quality to retain source dimensions."
     ctx = {
         "outp": outp,
         "out_mime": out_mime,
@@ -1135,6 +1155,10 @@ def build_ffmpeg_command(
         "use_mov": use_mov,
         "clean_container": clean_container,
         "expected_out_dur": expected_out_dur,
+        "expected_video": "hevc" if use_hevc else "h264",
+        "expected_audio": "aac" if keep_audio else "",
+        "check_audio_duration": keep_audio and bool(expected_out_dur),
+        "expected_size": (target_w, target_h),
         "sideways_active": sideways_active,
         "used_donor": bool(donor_mebx),
         "top_meta_items": top_meta_items,
@@ -1154,31 +1178,40 @@ class _FFResult:
 
 def _run_ffmpeg(cmd: list[str], expected_dur: float, on_progress=None):
     """Run FFmpeg. With on_progress(fraction 0..1), reads FFmpeg's -progress output while it runs."""
-    if on_progress is None:
-        return subprocess.run(cmd, capture_output=True, text=True)
+    import threading
 
-    run_cmd = [cmd[0], "-progress", "pipe:1", "-nostats"] + cmd[1:]
-    err_path = os.path.join(JOB_ROOT, f"ffmpeg_err_{uuid.uuid4().hex}.log")
-    with open(err_path, "w+", encoding="utf-8", errors="replace") as err_fh:
-        proc = subprocess.Popen(run_cmd, stdout=subprocess.PIPE, stderr=err_fh, text=True)
-        try:
-            for line in proc.stdout:
-                key, _, val = line.strip().partition("=")
-                if key in {"out_time_us", "out_time_ms"} and expected_dur > 0:
-                    try:
-                        secs = int(val) / 1_000_000.0
-                    except ValueError:
-                        continue
-                    on_progress(max(0.0, min(0.99, secs / expected_dur)))
-        finally:
-            proc.wait()
-        err_fh.seek(0)
-        stderr = err_fh.read()
-    try:
-        os.remove(err_path)
-    except OSError:
-        pass
-    return _FFResult(proc.returncode, stderr)
+    progress = ["-progress", "pipe:1", "-nostats"] if on_progress else []
+    run_cmd = [cmd[0], "-nostdin", "-v", "error", *progress, *cmd[1:]]
+    with tempfile.TemporaryFile(dir=JOB_ROOT) as errors:
+        with subprocess.Popen(run_cmd, stdout=subprocess.PIPE, stderr=errors, text=True) as proc:
+            expired = threading.Event()
+
+            def stop():
+                expired.set()
+                proc.kill()
+
+            timer = threading.Timer(RENDER_TIMEOUT, stop)
+            timer.daemon = True
+            timer.start()
+            try:
+                for line in proc.stdout:
+                    key, _, val = line.strip().partition("=")
+                    if on_progress and key == "out_time_us" and expected_dur > 0:
+                        try:
+                            secs = int(val) / 1_000_000.0
+                        except ValueError:
+                            continue
+                        on_progress(max(0.0, min(0.99, secs / expected_dur)))
+                proc.wait()
+            finally:
+                timer.cancel()
+                if proc.poll() is None:
+                    proc.kill()
+            if expired.is_set():
+                return _FFResult(1, "Export timed out. Try a shorter clip or lower resolution.")
+        errors.seek(0, os.SEEK_END)
+        errors.seek(max(0, errors.tell() - 1500))
+        return _FFResult(proc.returncode, errors.read().decode("utf-8", "replace"))
 
 
 def run_ffmpeg_with_fallback(
@@ -1191,25 +1224,34 @@ def run_ffmpeg_with_fallback(
     on_progress=None,
 ) -> tuple[bool, str, dict]:
     """Run FFmpeg; if donor mebx grafting fails on a quirky file, auto-retry cleanly without donor."""
-    cmd, ctx = build_ffmpeg_command(inp, out_dir, uid, form, video_info, donor_info=donor_info)
+    source = look.Samples(inp, video_info)
+    try:
+        grade = look.plan(form, source)
+        cmd, ctx = build_ffmpeg_command(inp, out_dir, uid, form, video_info, donor_info=donor_info, grade=grade)
+    except (OSError, subprocess.SubprocessError):
+        return False, "Could not sample this video. Try a shorter clip or disable the visual effects.", {}
+    except ValueError as exc:
+        return False, str(exc), {}
     exp_dur = float(ctx.get("expected_out_dur") or video_info.get("duration") or 0.0)
     result = _run_ffmpeg(cmd, exp_dur, on_progress)
 
-    if result.returncode != 0 and ctx.get("used_donor"):
+    if result.returncode != 0 and ctx.get("used_donor") and not result.stderr.startswith("Export timed out"):
         logger.warning("Donor grafting failed, retrying without donor: %s", result.stderr[-250:])
         if os.path.exists(ctx["outp"]):
             os.remove(ctx["outp"])
-        cmd, ctx = build_ffmpeg_command(inp, out_dir, uid, form, video_info, donor_info=None)
+        cmd, ctx = build_ffmpeg_command(inp, out_dir, uid, form, video_info, donor_info=None, grade=grade)
         result = _run_ffmpeg(cmd, exp_dur, on_progress)
         if result.returncode == 0:
             ctx["summary"]["donor_note"] = "Donor track incompatible — exported clean without mebx"
 
     if result.returncode != 0:
         logger.error("FFmpeg failed: %s", result.stderr)
-        return False, result.stderr[-350:], ctx
+        if os.path.isfile(ctx["outp"]):
+            os.remove(ctx["outp"])
+        return False, result.stderr[-350:] or "Encoder stopped unexpectedly.", ctx
 
     if ctx["clean_container"] and ctx["use_mov"]:
-        scrub = scrub_video_leaks(
+        scrub_video_leaks(
             ctx["outp"],
             is_apple=ctx["is_apple_clean"],
             use_mov=ctx["use_mov"],
@@ -1218,8 +1260,15 @@ def run_ffmpeg_with_fallback(
             top_meta_items=ctx["top_meta_items"],
             video_meta_items=ctx["video_meta_items"],
         )
-        ctx["summary"]["leaks"] = scrub["remaining_leaks"]
+    try:
+        ctx["summary"]["inspection"] = inspect_export(ctx["outp"], ctx)
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+        if os.path.isfile(ctx["outp"]):
+            os.remove(ctx["outp"])
+        return False, f"Output check failed. {exc}", ctx
 
+    if form.get("measure_quality", "on") == "on":
+        ctx["summary"]["quality"] = look.compare(source, ctx)
     out_size = os.path.getsize(ctx["outp"])
     ctx["out_size"] = out_size
     ctx["summary"]["size_mb"] = round(out_size / (1024 * 1024), 2)

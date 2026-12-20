@@ -6,128 +6,166 @@ import shutil
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+from pathlib import Path
+
 from .config import (
     BATCH_ID_RE,
     BATCH_ROOT,
-    BATCH_TTL_SECONDS,
-    ENV_TG_CHAT_ID,
-    ENV_TG_TOKEN,
+    CLEANUP_INTERVAL,
     JOB_ID_RE,
     JOB_ROOT,
     JOB_TTL_SECONDS,
-    MAX_STORED_BATCHES,
+    SAVED_DONOR_PATH,
     logger,
 )
 from .container import get_active_donor
 from .encoder import run_ffmpeg_with_fallback
 from .media import make_before_after, probe_video
+from .storage import (
+    LOCK,
+    RENDER,
+    cleanup_files,
+    cleanup_old_batches,
+    destination,
+    using,
+    write_json,
+)
 from .telegram import format_tg_caption, resolve_telegram_creds, telegram_send_document
 
-
-def cleanup_old_batches(keep_id: str | None = None) -> None:
-    if not os.path.isdir(BATCH_ROOT):
-        return
-    now = time.time()
-    entries = []
-    for name in os.listdir(BATCH_ROOT):
-        full = os.path.join(BATCH_ROOT, name)
-        if not os.path.isdir(full):
-            continue
-        try:
-            mtime = os.path.getmtime(full)
-        except OSError:
-            continue
-        if name != keep_id and (now - mtime) > BATCH_TTL_SECONDS:
-            shutil.rmtree(full, ignore_errors=True)
-        else:
-            entries.append((mtime, name, full))
-
-    entries.sort(reverse=True)
-    kept = 0
-    for _, name, full in entries:
-        if name == keep_id:
-            kept += 1
-            continue
-        if kept >= MAX_STORED_BATCHES:
-            shutil.rmtree(full, ignore_errors=True)
-        else:
-            kept += 1
+# Render runs one web worker. Keep one encoder active, including the legacy routes.
+_POOL = ThreadPoolExecutor(max_workers=1, thread_name_prefix="export")
 _JOBS: dict[str, dict] = {}
-_JOBS_LOCK = threading.Lock()
+_cleaner = None
+
+
+def _record(job_id):
+    return Path(JOB_ROOT) / job_id / "status.json"
 
 
 def _job_set(job_id: str, **fields) -> None:
-    with _JOBS_LOCK:
+    with LOCK:
         job = _JOBS.get(job_id)
-        if job is not None:
-            job.update(fields)
+        if job is None:
+            return
+        job.update(fields)
+        if job["state"] in {"done", "error"}:
+            job["finished"] = time.time()
+            write_json(_record(job_id), job)
 
 
 def _job_get(job_id: str) -> dict | None:
-    with _JOBS_LOCK:
-        job = _JOBS.get(job_id)
-        return dict(job) if job is not None else None
+    with LOCK:
+        if job_id not in _JOBS:
+            try:
+                saved = json.loads(_record(job_id).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return None
+            _JOBS[job_id] = saved
+            if saved["state"] == "running":
+                _job_set(
+                    job_id,
+                    state="error",
+                    stage="Interrupted",
+                    error="Server restarted during export. Please submit the clip again.",
+                )
+        return dict(_JOBS[job_id])
 
 
-def cleanup_old_jobs() -> None:
+def cleanup_old_jobs():
     now = time.time()
-    with _JOBS_LOCK:
-        expired = [
-            jid for jid, j in _JOBS.items()
-            if j.get("state") in {"done", "error"} and now - j.get("created", now) > JOB_TTL_SECONDS
-        ]
-        for jid in expired:
-            _JOBS.pop(jid, None)
-        active = set(_JOBS.keys())
-    try:
-        for name in os.listdir(JOB_ROOT):
-            path = os.path.join(JOB_ROOT, name)
-            if os.path.isdir(path) and name not in active:
-                if now - os.path.getmtime(path) > JOB_TTL_SECONDS or JOB_ID_RE.match(name):
-                    shutil.rmtree(path, ignore_errors=True)
-    except OSError:
-        pass
+    with LOCK:
+        for directory in Path(JOB_ROOT).glob("*"):
+            if not JOB_ID_RE.fullmatch(directory.name) or not directory.is_dir():
+                continue
+            job = _job_get(directory.name)
+            if job and job["state"] == "running":
+                continue
+            updated = job["finished"] if job and "finished" in job else directory.stat().st_mtime
+            if now - updated > JOB_TTL_SECONDS:
+                _JOBS.pop(directory.name, None)
+                shutil.rmtree(directory, ignore_errors=True)
+
+
+def cleanup():
+    for task in (cleanup_old_jobs, cleanup_old_batches, cleanup_files):
+        try:
+            task()
+        except (OSError, ValueError):
+            logger.exception("Could not remove expired exports")
+
+
+def start_cleanup():
+    global _cleaner
+
+    def sweep():
+        while True:
+            time.sleep(CLEANUP_INTERVAL)
+            cleanup()
+
+    with LOCK:
+        if _cleaner is None or not _cleaner.is_alive():
+            cleanup()
+            _cleaner = threading.Thread(target=sweep, name="export-cleanup", daemon=True)
+            _cleaner.start()
 
 
 def start_job(kind: str, target, *args) -> str:
-    """Create a job record + folder and run `target(job_id, *args)` in a background thread."""
-    cleanup_old_jobs()
     job_id = uuid.uuid4().hex
-    with _JOBS_LOCK:
-        _JOBS[job_id] = {
-            "kind": kind,
-            "state": "running",
-            "progress": 0,
-            "stage": "Starting...",
-            "error": "",
-            "result": None,
-            "created": time.time(),
-        }
-    os.makedirs(os.path.join(JOB_ROOT, job_id), exist_ok=True)
+    source = Path(BATCH_ROOT) / args[0] if kind == "batch" else Path(args[0])
+    with LOCK:
+        _record(job_id).parent.mkdir()
+        job = dict(
+            kind=kind,
+            state="running",
+            progress=0,
+            stage="Queued",
+            error="",
+            result=None,
+            created=time.time(),
+        )
+        write_json(_record(job_id), job)
+        _JOBS[job_id] = job
+        # Reserve inputs before enqueuing, even if a long export is ahead.
+        reservation = ExitStack()
+        reservation.enter_context(using(source))
 
     def runner():
         try:
             target(job_id, *args)
-        except Exception as exc:  # never leave a job stuck on "running"
+        except Exception:
             logger.exception("Job %s crashed", job_id)
-            _job_set(job_id, state="error", error=f"Export crashed: {exc}")
+            _job_set(job_id, state="error", error="Export failed. Check the input and server log.")
+        finally:
+            reservation.close()
 
-    threading.Thread(target=runner, daemon=True).start()
+    try:
+        _POOL.submit(runner)
+    except RuntimeError:
+        reservation.close()
+        _job_set(job_id, state="error", error="Worker stopped. Please retry.")
     return job_id
 
 
 def _progress_cb(job_id: str):
     def cb(frac: float) -> None:
         _job_set(job_id, progress=int(round(frac * 100)), stage="Rendering")
+
     return cb
 
 
 def _single_job_worker(job_id: str, inp: str, form: dict) -> None:
+    with RENDER, using(SAVED_DONOR_PATH):
+        _single_export(job_id, inp, form)
+
+
+def _single_export(job_id, inp, form):
     job_dir = os.path.join(JOB_ROOT, job_id)
     try:
         _job_set(job_id, stage="Analyzing")
         video_info = probe_video(inp)
-        donor_info = get_active_donor()
+        donor_info = get_active_donor() if form.get("graft_donor") == "on" else None
         ok, err_tail, ctx = run_ffmpeg_with_fallback(
             inp, job_dir, "export", form, video_info, donor_info, on_progress=_progress_cb(job_id)
         )
@@ -145,7 +183,10 @@ def _single_job_worker(job_id: str, inp: str, form: dict) -> None:
             _job_set(job_id, stage="Sending to Telegram")
             tg_token, tg_chat_id = resolve_telegram_creds(form)
             tg_ok, tg_msg = telegram_send_document(
-                tg_token, tg_chat_id, ctx["outp"], ctx["download_name"],
+                tg_token,
+                tg_chat_id,
+                ctx["outp"],
+                ctx["download_name"],
                 caption=format_tg_caption(summary),
             )
             summary["telegram"] = tg_msg
@@ -161,8 +202,14 @@ def _single_job_worker(job_id: str, inp: str, form: dict) -> None:
             result["preview_before"] = f"/job/{job_id}/preview/before"
             result["preview_after"] = f"/job/{job_id}/preview/after"
         _job_set(
-            job_id, state="done", progress=100, stage="Done", result=result,
-            file_path=ctx["outp"], file_name=ctx["download_name"], file_mime=ctx["out_mime"],
+            job_id,
+            state="done",
+            progress=100,
+            stage="Done",
+            result=result,
+            file_path=ctx["outp"],
+            file_name=ctx["download_name"],
+            file_mime=ctx["out_mime"],
         )
     finally:
         if os.path.exists(inp):
@@ -175,6 +222,11 @@ def render_batch_variant(batch_id: str, idx: int, on_progress=None, preview_dir:
         return {"error": "Invalid batch ID."}, 400
 
     batch_dir = os.path.join(BATCH_ROOT, batch_id)
+    with using(batch_dir, SAVED_DONOR_PATH), RENDER:
+        return _render_variant(batch_id, batch_dir, idx, on_progress, preview_dir)
+
+
+def _render_variant(batch_id, batch_dir, idx, on_progress, preview_dir):
     manifest_path = os.path.join(batch_dir, "manifest.json")
     if not os.path.isfile(manifest_path):
         return {"error": "Batch expired or not found. Please upload again."}, 404
@@ -193,27 +245,29 @@ def render_batch_variant(batch_id: str, idx: int, on_progress=None, preview_dir:
     out_dir = os.path.join(batch_dir, "out")
     os.makedirs(out_dir, exist_ok=True)
 
-    existing_names = {
-        info.get("filename", "") for info in manifest.get("rendered", {}).values()
-    }
+    existing_names = {info.get("filename", "") for info in manifest.get("rendered", {}).values()}
+    previous = manifest.get("rendered", {}).get(str(idx), {})
+    existing_names.discard(previous.get("filename"))
     variant_form = dict(variants[idx])
     uid = f"v{idx}_{uuid.uuid4().hex[:8]}"
-    donor_info = get_active_donor()
+    donor_info = get_active_donor() if variant_form.get("graft_donor") == "on" else None
 
     ok, err_tail, ctx = run_ffmpeg_with_fallback(
         inp, out_dir, uid, variant_form, manifest["video_info"], donor_info, on_progress=on_progress
     )
     if not ok:
-        return {"error": f"FFmpeg failed on video #{idx + 1}: {err_tail}"}, 500
+        return {"error": f"Video #{idx + 1}: {err_tail}"}, 500 if ctx else 422
 
     download_name = ctx["download_name"]
     summary = ctx["summary"]
     outp = ctx["outp"]
     out_mime = ctx["out_mime"]
 
-    if download_name in existing_names:
-        root, ext = os.path.splitext(download_name)
-        download_name = f"{root}_{idx + 1}{ext}"
+    root, ext = os.path.splitext(download_name)
+    suffix = idx + 1
+    while download_name in existing_names:
+        download_name = f"{root}_{suffix}{ext}"
+        suffix += 1
         summary["filename"] = download_name
 
     has_preview = False
@@ -223,19 +277,18 @@ def render_batch_variant(batch_id: str, idx: int, on_progress=None, preview_dir:
     tg_ok = None
     tg_msg = ""
     if manifest.get("tg_send"):
-        src_lbl = manifest.get("source_name", "")
-        prefix = f"[{src_lbl} • #{idx + 1}/{len(variants)}] " if src_lbl else f"[#{idx + 1}/{len(variants)}] "
-        tg_ok, tg_msg = telegram_send_document(
-            manifest.get("tg_token", "") or ENV_TG_TOKEN,
-            manifest.get("tg_chat_id", "") or ENV_TG_CHAT_ID,
-            outp,
-            download_name,
-            caption=format_tg_caption(summary, prefix=prefix),
-        )
+        token, chat_id = destination(batch_id)
+        if token and chat_id:
+            tg_ok, tg_msg = telegram_send_document(
+                token,
+                chat_id,
+                outp,
+                download_name,
+                caption=format_tg_caption(summary, prefix=f"[{idx + 1}/{len(variants)}] "),
+            )
+        else:
+            tg_ok, tg_msg = False, "Re-enter the Telegram destination to send this export."
 
-    # Re-read the manifest right before saving so nothing written meanwhile is lost
-    with open(manifest_path, "r", encoding="utf-8") as mf:
-        manifest = json.load(mf)
     manifest.setdefault("rendered", {})[str(idx)] = {
         "disk_path": outp,
         "filename": download_name,
@@ -245,8 +298,9 @@ def render_batch_variant(batch_id: str, idx: int, on_progress=None, preview_dir:
         "tg_ok": tg_ok,
         "tg_msg": tg_msg,
     }
-    with open(manifest_path, "w", encoding="utf-8") as mf:
-        json.dump(manifest, mf)
+    write_json(manifest_path, manifest)
+    if previous.get("disk_path"):
+        Path(previous["disk_path"]).unlink(missing_ok=True)
 
     payload = {
         "index": idx,
@@ -263,6 +317,7 @@ def render_batch_variant(batch_id: str, idx: int, on_progress=None, preview_dir:
 
 def _batch_job_worker(job_id: str, batch_id: str, idx: int) -> None:
     job_dir = os.path.join(JOB_ROOT, job_id)
+    _job_set(job_id, stage="Analyzing")
     payload, status = render_batch_variant(
         batch_id, idx, on_progress=_progress_cb(job_id), preview_dir=job_dir
     )

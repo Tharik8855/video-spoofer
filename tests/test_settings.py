@@ -73,11 +73,12 @@ def test_quality_settings():
     assert "-maxrate" not in cmd  # default profile is uncapped
 
 
-def test_hdr_source_gets_colour_conversion():
+def test_hdr_source_gets_colour_conversion(monkeypatch):
+    monkeypatch.setattr("spoofer.media._ZSCALE_CACHE", True)
     hdr = dict(VIDEO, color_transfer="arib-std-b67", color_primaries="bt2020")
     cmd, ctx = build_ffmpeg_command("in.mov", "/tmp", "x", {}, hdr)
     filters = " ".join(cmd)
-    assert "arib-std-b67" in filters or "colorspace=" in filters
+    assert "arib-std-b67" in filters and "tonemap=" in filters
     assert "HLG" in ctx["summary"]["hdr_note"]
 
 
@@ -88,9 +89,11 @@ def test_batch_keeps_source_frame_rate():
         assert all(c["target_fps"] == "orig" for c in cfgs)
 
 
-def test_low_bitrate_on_4k_exports_1080p():
+def test_low_bitrate_on_4k_downscales_only_when_allowed():
     video_4k = dict(VIDEO, width=2160, height=3840)
     _, ctx = build_ffmpeg_command("in.mp4", "/tmp", "x", {"bitrate_cap": "2500k"}, dict(video_4k))
+    assert ctx["expected_size"] == (2160, 3840)
+    _, ctx = build_ffmpeg_command("in.mp4", "/tmp", "x", {"bitrate_cap": "2500k", "auto_downscale": "on"}, dict(video_4k))
     assert "1080" in ctx["summary"]["resample"]
     assert "res_note" in ctx["summary"]
     # Uncapped quality keeps 4K

@@ -39,3 +39,7 @@ JOB_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 JOB_TTL_SECONDS = 60 * 60  # finished exports are kept for 1 hour
 
 logger = logging.getLogger("video-spoofer")
+
+RENDER_TIMEOUT = max(1, int(os.environ.get("RENDER_TIMEOUT", "1800")))
+DONOR_TTL_SECONDS = 60 * 60
+CLEANUP_INTERVAL = 60

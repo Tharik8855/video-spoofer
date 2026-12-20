@@ -114,18 +114,7 @@ def telegram_send_document(
 
 
 def format_tg_caption(summary: dict, prefix: str = "") -> str:
-    orient = "Mirrored" if summary.get("mirrored") else "Normal"
-    head = f"{prefix}{summary.get('filename', 'video')} ({orient})"
-    leaks = summary.get("leaks")
-    leak_str = " | Leaks: 0 ✓" if leaks == 0 else (f" | Leaks: {leaks}" if leaks is not None else "")
-    details = (
-        f"Grain: {summary.get('grain', '-')} | {summary.get('fps_speed', '-')}\n"
-        f"Physics: {summary.get('physics', '-')}\n"
-        f"Device: {summary.get('device', '-')}\n"
-        f"Time: {summary.get('recorded', '-')}"
-    )
-    loc = summary.get("location")
-    if loc and loc != "Off":
-        details += f"\nGPS: {loc}"
-    details += f"\nSize: {summary.get('size_mb', '?')} MB • {summary.get('container', '')}{leak_str}"
-    return f"{head}\n{details}"[:1000]
+    # Never include source names, device, recording time or coordinates in captions.
+    report = summary.get("inspection", {})
+    return (f"{prefix}Video export · {report.get('width', '?')}×{report.get('height', '?')} "
+            f"· {report.get('seconds', '?')}s · {summary.get('size_mb', '?')} MB")
