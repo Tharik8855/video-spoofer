@@ -4,9 +4,13 @@ import hashlib
 import hmac
 import json
 import os
+import shutil
+import tempfile
 import uuid
 import zipfile
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
+from pathlib import Path
+
 from flask import (
     Flask,
     Response,
@@ -20,16 +24,16 @@ from flask import (
     stream_with_context,
     url_for,
 )
+
 from spoofer.auth import (
-    LOGIN_HTML,
     _PIN_FAILS,
+    LOGIN_HTML,
     _client_ip,
     _is_pin_rate_limited,
     _record_pin_fail,
     require_pin,
 )
 from spoofer.config import (
-    MAX_UPLOAD_MB,
     APP_PIN,
     BATCH_ID_RE,
     BATCH_ROOT,
@@ -37,6 +41,7 @@ from spoofer.config import (
     ENV_TG_TOKEN,
     JOB_ID_RE,
     JOB_ROOT,
+    MAX_UPLOAD_MB,
     OUT,
     SAVED_DONOR_PATH,
     UPLOAD,
@@ -49,9 +54,11 @@ from spoofer.jobs import (
     _single_job_worker,
     cleanup_old_batches,
     render_batch_variant,
+    start_cleanup,
     start_job,
 )
 from spoofer.media import has_hevc_encoder, probe_video
+from spoofer.storage import RENDER, remember_destination, using, write_json
 from spoofer.telegram import (
     format_tg_caption,
     resolve_telegram_creds,
@@ -60,6 +67,7 @@ from spoofer.telegram import (
 )
 
 app = Flask(__name__)
+start_cleanup()
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024  # max per single upload request
 
 _secret_env = os.environ.get("SECRET_KEY", "").strip()
@@ -115,18 +123,15 @@ def donor_upload():
     if not f or not f.filename:
         return jsonify({"ok": False, "message": "No donor .MOV file selected."}), 400
 
-    tmp_path = SAVED_DONOR_PATH + ".tmp"
-    f.save(tmp_path)
-    info = probe_donor_mov(tmp_path)
-    if not info["mebx_indices"]:
-        if os.path.exists(tmp_path):
-            os.remove(tmp_path)
-        return jsonify({
-            "ok": False,
-            "message": "0 Apple Core Media Metadata (mebx) tracks found. Record a fresh 20–30s clip in the iPhone Camera app and upload it directly (uncompressed).",
-        }), 400
-
-    os.replace(tmp_path, SAVED_DONOR_PATH)
+    tmp_path = SAVED_DONOR_PATH + "." + uuid.uuid4().hex + ".tmp"
+    try:
+        f.save(tmp_path)
+        info = probe_donor_mov(tmp_path)
+        if not info["mebx_indices"]:
+            return jsonify(ok=False, message="No supported metadata tracks in this MOV."), 400
+        os.replace(tmp_path, SAVED_DONOR_PATH)
+    finally:
+        Path(tmp_path).unlink(missing_ok=True)
     return jsonify({
         "ok": True,
         "tracks": len(info["mebx_indices"]),
@@ -138,8 +143,7 @@ def donor_upload():
 @app.route("/donor/clear", methods=["POST"])
 @require_pin
 def donor_clear():
-    if os.path.exists(SAVED_DONOR_PATH):
-        os.remove(SAVED_DONOR_PATH)
+    Path(SAVED_DONOR_PATH).unlink(missing_ok=True)
     active = get_active_donor()
     return jsonify({
         "ok": True,
@@ -181,13 +185,14 @@ def index():
         outp = ""
         tg_status = ""
         try:
-            video_info = probe_video(inp)
-            donor_info = get_active_donor()
-            ok, err_tail, ctx = run_ffmpeg_with_fallback(
-                inp, OUT, uid, request.form.to_dict(), video_info, donor_info
-            )
+            with using(inp, SAVED_DONOR_PATH), RENDER:
+                video_info = probe_video(inp)
+                ok, err_tail, ctx = run_ffmpeg_with_fallback(
+                    inp, OUT, uid, request.form.to_dict(), video_info,
+                    get_active_donor() if request.form.get("graft_donor") == "on" else None,
+                )
             if not ok:
-                return f"Video processing failed: {err_tail}", 500
+                return f"Video processing failed: {err_tail}", 500 if ctx else 422
 
             outp = ctx["outp"]
             out_mime = ctx["out_mime"]
@@ -263,9 +268,19 @@ def batch_start():
         intensity = "crisp"
 
     batch_id = uuid.uuid4().hex
-    cleanup_old_batches(keep_id=batch_id)
 
     batch_dir = os.path.join(BATCH_ROOT, batch_id)
+    with using(batch_dir):
+        try:
+            result = _save_batch(f, batch_id, batch_dir, count, mirrored_count, intensity)
+        except Exception:
+            shutil.rmtree(batch_dir, ignore_errors=True)
+            raise
+    cleanup_old_batches(keep_id=batch_id)
+    return result
+
+
+def _save_batch(f, batch_id, batch_dir, count, mirrored_count, intensity):
     out_dir = os.path.join(batch_dir, "out")
     os.makedirs(out_dir, exist_ok=True)
 
@@ -276,11 +291,13 @@ def batch_start():
     f.save(inp)
 
     video_info = probe_video(inp)
+    if not video_info["width"]:
+        shutil.rmtree(batch_dir, ignore_errors=True)
+        return jsonify(error="No readable video stream."), 400
     base_form = request.form.to_dict()
     variants = generate_batch_configs(base_form, count, mirrored_count, intensity)
 
     tg_send = base_form.get("tg_send") == "on"
-    tg_token, tg_chat_id = resolve_telegram_creds(base_form)
 
     manifest = {
         "batch_id": batch_id,
@@ -291,13 +308,12 @@ def batch_start():
         "mirrored_count": mirrored_count,
         "intensity": intensity,
         "tg_send": tg_send,
-        "tg_token": tg_token if tg_send else "",
-        "tg_chat_id": tg_chat_id if tg_send else "",
         "variants": variants,
         "rendered": {},
     }
-    with open(os.path.join(batch_dir, "manifest.json"), "w", encoding="utf-8") as mf:
-        json.dump(manifest, mf)
+    write_json(os.path.join(batch_dir, "manifest.json"), manifest)
+    if tg_send:
+        remember_destination(batch_id, resolve_telegram_creds(base_form))
 
     plan_preview = [
         {"index": i, "mirrored": v.get("hflip") == "on", "grain": int(v["grain"])}
@@ -400,6 +416,11 @@ def batch_send_one_telegram(batch_id: str, idx: int):
     if not BATCH_ID_RE.match(batch_id):
         return jsonify({"ok": False, "message": "Invalid batch ID."}), 400
 
+    with using(os.path.join(BATCH_ROOT, batch_id)):
+        return _send_batch_file(batch_id, idx)
+
+
+def _send_batch_file(batch_id, idx):
     manifest_path = os.path.join(BATCH_ROOT, batch_id, "manifest.json")
     if not os.path.isfile(manifest_path):
         return jsonify({"ok": False, "message": "Batch expired or not found."}), 404
@@ -412,11 +433,8 @@ def batch_send_one_telegram(batch_id: str, idx: int):
         return jsonify({"ok": False, "message": "Video not found."}), 404
 
     body = request.get_json(silent=True) or {}
-    token = (body.get("tg_token") or "").strip() or manifest.get("tg_token", "") or ENV_TG_TOKEN
-    chat_id = (body.get("tg_chat_id") or "").strip() or manifest.get("tg_chat_id", "") or ENV_TG_CHAT_ID
-
-    src_lbl = manifest.get("source_name", "")
-    prefix = f"[{src_lbl} • #{idx + 1}/{manifest.get('count', '?')}] " if src_lbl else ""
+    token, chat_id = resolve_telegram_creds(body)
+    prefix = f"[{idx + 1}/{manifest.get('count', '?')}] "
     ok, msg = telegram_send_document(
         token,
         chat_id,
@@ -433,6 +451,11 @@ def batch_download_file(batch_id: str, idx: int):
     if not BATCH_ID_RE.match(batch_id):
         return "Invalid batch ID.", 400
 
+    with using(os.path.join(BATCH_ROOT, batch_id)):
+        return _download_batch_file(batch_id, idx)
+
+
+def _download_batch_file(batch_id, idx):
     manifest_path = os.path.join(BATCH_ROOT, batch_id, "manifest.json")
     if not os.path.isfile(manifest_path):
         return "Batch expired or not found.", 404
@@ -459,6 +482,11 @@ def batch_download_zip(batch_id: str):
         return "Invalid batch ID.", 400
 
     batch_dir = os.path.join(BATCH_ROOT, batch_id)
+    with using(batch_dir), RENDER:
+        return _build_zip(batch_dir)
+
+
+def _build_zip(batch_dir):
     manifest_path = os.path.join(batch_dir, "manifest.json")
     if not os.path.isfile(manifest_path):
         return "Batch expired or not found.", 404
@@ -470,20 +498,24 @@ def batch_download_zip(batch_id: str):
     if not rendered:
         return "No rendered videos in batch.", 404
 
-    zip_path = os.path.join(batch_dir, "batch_exports.zip")
-    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as zf:
-        for key in sorted(rendered.keys(), key=lambda x: int(x)):
-            item = rendered[key]
-            if os.path.isfile(item["disk_path"]):
+    # Each request owns its archive. Closing the response releases the disk space.
+    archive = tempfile.TemporaryFile(dir=BATCH_ROOT)
+    try:
+        with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as zf:
+            for key in sorted(rendered, key=int):
+                item = rendered[key]
+                if not os.path.isfile(item["disk_path"]):
+                    raise FileNotFoundError
                 zf.write(item["disk_path"], arcname=item["filename"])
-
-    zip_name = f"CameraRoll_{len(rendered)}clips_{datetime.now(timezone.utc).strftime('%H%M')}.zip"
-    return send_file(
-        zip_path,
-        mimetype="application/zip",
-        as_attachment=True,
-        download_name=zip_name,
-    )
+        archive.seek(0)
+        return send_file(archive, mimetype="application/zip", as_attachment=True,
+                         download_name=f"CameraRoll_{len(rendered)}clips.zip")
+    except FileNotFoundError:
+        archive.close()
+        return "Batch changed or expired. Refresh and retry.", 409
+    except Exception:
+        archive.close()
+        raise
 
 
 if __name__ == "__main__":

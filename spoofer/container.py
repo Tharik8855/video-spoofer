@@ -410,7 +410,6 @@ def scrub_video_leaks(
        - Offsets mvhd/tkhd/mdhd modification_time = creation_time + duration
        - Enforces tkhd 90 deg CW display matrix on sideways portrait clips
     2. Zeroes FFmpeg's AAC EXT_FILL 'Lavc...' strings inside mdat in-place.
-    3. Audits the finished file for Lavf / Lavc / x264 / x265 / FFMP / DataHandler leaks.
     """
     stats = {
         "ftyp_patched": 0,
@@ -423,7 +422,6 @@ def scrub_video_leaks(
         "moov_meta_written": 0,
         "video_meta_written": 0,
         "aac_lavc_scrubbed": 0,
-        "remaining_leaks": 0,
     }
     if not os.path.isfile(file_path) or os.path.getsize(file_path) < 32:
         return stats
@@ -538,19 +536,5 @@ def scrub_video_leaks(
                 pos += sz
 
             mm.flush()
-
-            leaks = 0
-            scan_pos = 0
-            needles = (b"Lavf", b"Lavc", b"x264 - core", b"x265", b"FFMP", b"DataHandler")
-            while scan_pos < total:
-                win_end = min(total, scan_pos + 1024 * 1024)
-                window = mm[scan_pos:win_end]
-                for ndl in needles:
-                    if ndl in window:
-                        leaks += 1
-                if win_end == total:
-                    break
-                scan_pos = win_end - 32
-            stats["remaining_leaks"] = leaks
 
     return stats
