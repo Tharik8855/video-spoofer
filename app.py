@@ -5,6 +5,7 @@ import hmac
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import uuid
 import zipfile
@@ -57,6 +58,7 @@ from spoofer.jobs import (
     start_cleanup,
     start_job,
 )
+from spoofer.look import Samples
 from spoofer.media import has_hevc_encoder, probe_video
 from spoofer.storage import RENDER, remember_destination, using, write_json
 from spoofer.telegram import (
@@ -114,6 +116,32 @@ def login():
 def logout():
     session.clear()
     return redirect(url_for("login") if APP_PIN else url_for("index"))
+
+
+@app.post("/reference/analyze")
+@require_pin
+def analyze_reference():
+    clip = request.files.get("reference")
+    if not clip or not clip.filename:
+        return jsonify(error="Choose a reference video."), 400
+    # Keep memory use predictable on the single-worker deployment.
+    if not RENDER.acquire(blocking=False):
+        return jsonify(error="An export is running. Try the reference again once it finishes."), 409
+    path = Path(UPLOAD) / (uuid.uuid4().hex + ".mov")
+    try:
+        clip.save(path)
+        info = probe_video(str(path))
+        if not info.get("width"):
+            return jsonify(error="The reference needs a readable video track."), 422
+        profile = Samples(str(path), info).profile()
+        return jsonify(profile=profile)
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 422
+    except (OSError, subprocess.SubprocessError):
+        return jsonify(error="Could not analyse this reference. Try a short, local clip."), 422
+    finally:
+        RENDER.release()
+        path.unlink(missing_ok=True)
 
 
 @app.route("/donor/upload", methods=["POST"])

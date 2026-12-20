@@ -10,6 +10,7 @@ import tempfile
 import uuid
 from datetime import datetime, timedelta, timezone
 
+from . import look
 from .config import JOB_ROOT, RENDER_TIMEOUT, logger
 from .container import scrub_video_leaks
 from .media import (
@@ -272,7 +273,7 @@ def generate_batch_configs(base_form: dict, count: int, mirrored_count: int, int
 
     mix_devices = base_form.get("mix_devices") == "on"
     remove_audio = base_form.get("remove_audio") == "on"
-    base_device = base_form.get("device_preset", "iphone16pro")
+    base_device = base_form.get("device_preset", "strip")
     native_mov = base_form.get("native_mov", "on") == "on"
     iphone_sideways = base_form.get("iphone_sideways", "off") == "on"
     graft_donor = base_form.get("graft_donor", "off") == "on"
@@ -400,6 +401,7 @@ def generate_batch_configs(base_form: dict, count: int, mirrored_count: int, int
             cfg.update(speed="1", trim_start="0", trim_end="0")
         if base_form.get("batch_audio") != "on":
             cfg.update(audio_pitch="0", audio_lowpass="20000", audio_tweak="off", ambient_noise="off")
+        cfg.update({k: base_form[k] for k in look.LOOK_FIELDS if k in base_form})
         variants.append(cfg)
 
     return variants
@@ -412,6 +414,7 @@ def build_ffmpeg_command(
     form: dict,
     video_info: dict,
     donor_info: dict | None = None,
+    grade: dict | None = None,
 ) -> tuple[list[str], dict]:
     """Build FFmpeg command + execution metadata dict."""
     if not video_info.get("width") or not video_info.get("height"):
@@ -548,8 +551,8 @@ def build_ffmpeg_command(
     ambient_amp = parse_float(form.get("_ambient_amp"), 0.0016, 0.0005, 0.005)
     remove_audio = form.get("remove_audio") == "on"
 
-    # Metadata & Device (2026 iOS 26.x defaults)
-    device_preset = form.get("device_preset", "iphone16pro")
+    # Device tags are opt-in, independent of the colour reference.
+    device_preset = form.get("device_preset", "strip")
     lens_model = ""
     focal35 = ""
     if device_preset in DEVICE_PRESETS:
@@ -656,6 +659,9 @@ def build_ffmpeg_command(
     if hdr_filter:
         vf_parts.append(hdr_filter)
 
+    if grade and (grade["strength"] or grade["tone"]):
+        vf_parts.append(look.grade_filter(grade))
+
     # 1. Optical wide-angle lens barrel distortion
     lens_factor = 1.0
     if lens_curve >= 0.002:
@@ -748,8 +754,11 @@ def build_ffmpeg_command(
     else:
         vf_parts.append("setsar=1")
 
-    # 7. Crisp native-resolution CMOS sensor grain on top
-    if grain > 0:
+    # Adaptive grain replaces manual/batch grain to avoid doubling the noise.
+    if grade and grade["grain"]:
+        grain = grade["grain"]
+        vf_parts.append(f"noise=c0s={grain}:c0f=t+u")
+    elif grain > 0:
         base_flag = "a" if grain_style == "cmos" else "u"
         flags = f"t+{base_flag}" if temporal_grain else base_flag
         vf_parts.append(f"noise=alls={grain}:allf={flags}")
@@ -1107,6 +1116,8 @@ def build_ffmpeg_command(
         container_flags.append("BT.709")
 
     style_lbl = "CMOS" if grain_style == "cmos" else "Unif"
+    if grade and grade["grain"]:
+        style_lbl = "Adaptive luma"
     summary = {
         "filename": download_name,
         "mirrored": hflip,
@@ -1128,6 +1139,8 @@ def build_ffmpeg_command(
         "crf": None if target_bv else crf,
         "donor_tracks": len(donor_mebx),
     }
+    if grade:
+        summary["look"] = grade
     if output_res == "keep" and bitrate_key in LOW_BITRATE_PROFILES and max(orig_w, orig_h) > 1920:
         summary["res_note"] = "Source dimensions retained. The selected bitrate may reduce fine detail."
     if hdr_src:
@@ -1211,8 +1224,12 @@ def run_ffmpeg_with_fallback(
     on_progress=None,
 ) -> tuple[bool, str, dict]:
     """Run FFmpeg; if donor mebx grafting fails on a quirky file, auto-retry cleanly without donor."""
+    source = look.Samples(inp, video_info)
     try:
-        cmd, ctx = build_ffmpeg_command(inp, out_dir, uid, form, video_info, donor_info=donor_info)
+        grade = look.plan(form, source)
+        cmd, ctx = build_ffmpeg_command(inp, out_dir, uid, form, video_info, donor_info=donor_info, grade=grade)
+    except (OSError, subprocess.SubprocessError):
+        return False, "Could not sample this video. Try a shorter clip or disable the visual effects.", {}
     except ValueError as exc:
         return False, str(exc), {}
     exp_dur = float(ctx.get("expected_out_dur") or video_info.get("duration") or 0.0)
@@ -1222,7 +1239,7 @@ def run_ffmpeg_with_fallback(
         logger.warning("Donor grafting failed, retrying without donor: %s", result.stderr[-250:])
         if os.path.exists(ctx["outp"]):
             os.remove(ctx["outp"])
-        cmd, ctx = build_ffmpeg_command(inp, out_dir, uid, form, video_info, donor_info=None)
+        cmd, ctx = build_ffmpeg_command(inp, out_dir, uid, form, video_info, donor_info=None, grade=grade)
         result = _run_ffmpeg(cmd, exp_dur, on_progress)
         if result.returncode == 0:
             ctx["summary"]["donor_note"] = "Donor track incompatible — exported clean without mebx"
@@ -1250,6 +1267,8 @@ def run_ffmpeg_with_fallback(
             os.remove(ctx["outp"])
         return False, f"Output check failed. {exc}", ctx
 
+    if form.get("measure_quality", "on") == "on":
+        ctx["summary"]["quality"] = look.compare(source, ctx)
     out_size = os.path.getsize(ctx["outp"])
     ctx["out_size"] = out_size
     ctx["summary"]["size_mb"] = round(out_size / (1024 * 1024), 2)

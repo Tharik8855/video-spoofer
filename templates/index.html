@@ -457,8 +457,10 @@
     .badge.donor-ok { background: rgba(245, 158, 11, 0.22); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.5); }
     .badge.tg-ok { background: rgba(34, 158, 217, 0.22); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.45); }
     .badge.tg-err { background: rgba(239, 68, 68, 0.2); color: #fecaca; border: 1px solid rgba(248, 113, 113, 0.45); }
-    .variant-meta { font-size: 0.75rem; color: var(--muted); line-height: 1.42; margin-bottom: 8px; }
-    .variant-actions { display: flex; gap: 6px; }
+    .variant-meta { overflow-wrap: anywhere; font-size: 0.78rem; color: #bac6d6; line-height: 1.5; margin: 8px 0; }
+    .variant-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .variant-actions .variant-dl { flex: 1 1 100%; overflow-wrap: anywhere; }
+    .variant-actions button { flex: 1 1 auto; }
     .variant-dl {
       flex: 1;
       text-align: center;
@@ -500,7 +502,22 @@
     .compare-wrap img { width: 100%; display: block; border-radius: 7px; border: 1px solid var(--border); background: #000; }
     .compare-wrap figcaption { font-size: 0.85rem; font-weight: 800; margin-bottom: 4px; color: #e2e8f0; }
     .compare-tip { grid-column: 1 / -1; font-size: 0.75rem; color: var(--muted); }
-    .hidden { display: none; }
+    .look-panel { border-color: #315459; background: #14262d; }
+    .look-panel summary { color: #b6f2e4; }
+    .look-panel .mini-note { color: #b3c9cf; line-height: 1.5; overflow-wrap: anywhere; }
+    .look-pick { padding: 10px 12px; font-size: .82rem; font-weight: 700; border: 0;
+                 border-radius: 8px; background: #99e5d3; color: #123737; cursor:pointer; }
+    .look-pick:disabled { opacity: .6; }
+    .look-panel input { accent-color: #5eead4 !important; }
+    .look-actions { flex-wrap: wrap; display: flex; gap: 8px; margin: 10px 0; }
+    .quality, .settings { background: #101b28; font-size: .78rem; }
+    .quality summary, .settings summary { font-size: .8rem; color: #99e5d3; padding: 10px; }
+    .quality table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    .quality th, .quality td { text-align: right; padding: 6px 9px; border-top: 1px solid var(--border); }
+    .quality tr > :first-child { text-align: left; }
+    .quality p, .settings p { overflow-wrap: anywhere; color: #bac6d6; margin: 10px; line-height: 1.45; }
+    .quality-warning { color: #fde68a; font-size: .8rem; margin-bottom: 8px; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
@@ -544,6 +561,40 @@
           <button type="button" class="mode-tab batch-tab active" id="tabBatch">🎲 Batch Randomize</button>
           <button type="button" class="mode-tab" id="tabSingle">🎛️ Single Custom</button>
         </div>
+
+        <details id="lookPanel" class="look-panel" open>
+          <summary>Phone look &amp; colour match</summary>
+          <div class="section-body">
+            <div class="mini-note hidden" id="copyNote">Stream copy skips visual edits. Turn it off in Single to apply a look.</div>
+            <div id="lookControls">
+              <div class="look-actions">
+                <button class="look-pick" type="button" id="referencePick">Choose reference video</button>
+                <input id="referenceInput" type="file" accept="video/*" hidden>
+                <button type="button" class="donor-clear-btn hidden" id="referenceClear">Clear</button>
+              </div>
+              <div class="mini-note" role="status" id="referenceStatus"></div>
+              <div id="strengthRow" class="control hidden">
+                <div class="control-header">
+                  <label for="match_strength">Match strength</label>
+                  <output for="match_strength" id="strengthLabel" class="control-val">45%</output>
+                </div>
+                <input id="match_strength" name="match_strength" type="range" min="0" max="100" step="5" value="45">
+              </div>
+              <label class="toggle-row">
+                <span>Balance shadows and highlights</span>
+                <input id="adaptive_tone" name="adaptive_tone" type="checkbox">
+              </label>
+              <label class="toggle-row">
+                <span>Adaptive grain<br><span class="mini-note">Replaces manual or batch grain</span></span>
+                <input id="adaptive_grain" name="adaptive_grain" type="checkbox">
+              </label>
+            </div>
+            <label class="toggle-row">
+              <span>Measure export quality<br><span class="mini-note">Compare up to three moments per clip</span></span>
+              <input id="measure_quality" name="measure_quality" type="checkbox" checked>
+            </label>
+          </div>
+        </details>
 
         <!-- BATCH RANDOMIZE PANEL -->
         <div id="batchPanel" class="batch-box">
@@ -756,7 +807,7 @@
               <label class="small-lbl" for="device_preset">Camera / Device Profile (with matching Apple Lens)</label>
               <select id="device_preset" name="device_preset">
                 <option value="iphone17pro">iPhone 17 Pro (6.765mm f/1.78, 24mm — iOS 26–27)</option>
-                <option value="iphone16pro" selected>iPhone 16 Pro (6.765mm f/1.78, 24mm — iOS 18–27)</option>
+                <option value="iphone16pro">iPhone 16 Pro (6.765mm f/1.78, 24mm — iOS 18–27)</option>
                 <option value="iphone15pro">iPhone 15 Pro (6.765mm f/1.78, 24mm — iOS 17–27)</option>
                 <option value="iphone14">iPhone 14 (5.7mm f/1.5, 26mm — iOS 16–27)</option>
                 <option value="iphone13pro">iPhone 13 Pro (5.7mm f/1.5, 26mm — iOS 15–27)</option>
@@ -767,7 +818,7 @@
                 <option value="iphone12front">iPhone 12 Front Cam (2.71mm f/2.2, 25mm — iOS 14–27)</option>
                 <option value="s24ultra">Samsung Galaxy S24 Ultra</option>
                 <option value="custom">Custom Device...</option>
-                <option value="strip">Omit device preset</option>
+                <option value="strip" selected>No camera preset (MP4)</option>
               </select>
             </div>
 
@@ -1237,6 +1288,56 @@
     let isProcessing = false;
     let selectedFiles = [];
     let blobUrls = [];
+    let reference = null;
+    let analysing = false;
+    const hint = "Optional. Use a short clip with similar lighting. The server deletes the reference after measuring its colour and contrast.";
+
+    function syncLook() {
+      const copying = mode === "single" && $("lossless_copy").checked;
+      $("lookControls").classList.toggle("hidden", copying);
+      $("copyNote").classList.toggle("hidden", !copying);
+      $("strengthRow").classList.toggle("hidden", !reference);
+      $("referenceClear").classList.toggle("hidden", !reference);
+      $("strengthLabel").textContent = $("match_strength").value + "%";
+      $("referencePick").textContent = analysing ? "Analysing…" : reference ? "Replace reference" : "Choose reference video";
+      $("referencePick").disabled = isProcessing || analysing;
+      submitBtn.disabled = isProcessing || analysing;
+    }
+
+    $("referenceStatus").textContent = hint;
+    $("referencePick").addEventListener("click", () => $("referenceInput").click());
+    $("match_strength").addEventListener("input", syncLook);
+    $("lossless_copy").addEventListener("change", syncLook);
+    $("referenceClear").addEventListener("click", () => {
+      reference = null;
+      $("referenceStatus").textContent = hint;
+      syncLook();
+    });
+    $("referenceInput").addEventListener("change", async (event) => {
+      const file = event.target.files[0];
+      event.target.value = "";
+      if (!file || analysing || isProcessing) return;
+      reference = null;
+      analysing = true;
+      syncLook();
+      const status = $("referenceStatus");
+      status.textContent = "Reading colour from " + file.name + "…";
+      try {
+        if (file.size > MAX_BYTES) throw new Error("Choose a clip under " + MAX_MB + " MB.");
+        const data = new FormData();
+        data.append("reference", file);
+        const res = await fetch("/reference/analyze", { method: "POST", body: data });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || !body.profile) throw new Error(body.error || "Could not read the reference. Try a shorter clip.");
+        reference = body.profile;
+        status.textContent = file.name + " · Ready for all selected clips. Only colour measurements are used.";
+      } catch (err) {
+        status.textContent = "No reference applied. " + err.message;
+      } finally {
+        analysing = false;
+        syncLook();
+      }
+    });
 
     function clearBlobUrls() {
       blobUrls.forEach((u) => URL.revokeObjectURL(u));
@@ -1402,6 +1503,7 @@
 
     function setMode(newMode) {
       mode = newMode;
+      syncLook();
       const isBatch = mode === "batch";
       $("tabBatch").classList.toggle("active", isBatch);
       $("tabSingle").classList.toggle("active", !isBatch);
@@ -1609,6 +1711,7 @@
     form.querySelectorAll('input[type="range"], input[type="checkbox"], select').forEach((el) => {
       if ([
         "device_preset", "location_preset", "time_mode", "tz_offset",
+        "match_strength", "adaptive_tone", "adaptive_grain", "measure_quality",
         "native_mov", "iphone_sideways", "graft_donor", "video_codec",
         "gps_jitter", "batch_intensity", "mix_devices", "tg_send", "output_res"
       ].includes(el.id)) return;
@@ -1673,7 +1776,7 @@
       }
       updateFilenamePreview();
     });
-    populateIosSelect($("device_preset").value);
+    $("device_preset").dispatchEvent(new Event("change"));
 
     $("meta_make").addEventListener("input", updateFilenamePreview);
     $("lossless_copy").addEventListener("change", updateFilenamePreview);
@@ -1788,6 +1891,9 @@
       }
       const entries = [];
       const raw = new FormData(form);
+      if (reference && !(mode === "single" && $("lossless_copy").checked)) {
+        raw.set("reference_profile", JSON.stringify(reference));
+      }
       // Browsers omit unchecked boxes. An explicit off also overrides server defaults.
       for (const box of form.querySelectorAll('input[type="checkbox"][name]')) {
         raw.set(box.name, box.checked ? "on" : "off");
@@ -1834,6 +1940,55 @@
       group.appendChild(list);
       resultsArea.appendChild(group);
       return { group, list, zipBtn };
+    }
+
+    function addMeasurements(card, summary) {
+      const grade = summary.look;
+      if (grade) {
+        const labels = [];
+        if (grade.strength) labels.push("Colour match " + grade.strength + "%");
+        if (grade.tone) labels.push(grade.shadows ? "Shadows lifted" : grade.highlights ? "Highlights softened" : "Tone unchanged");
+        if (grade.grain) labels.push("Adaptive grain " + grade.grain);
+        const line = document.createElement("div");
+        line.className = "variant-meta";
+        line.textContent = labels.join(" · ");
+        card.appendChild(line);
+      }
+      const q = summary.quality;
+      if (!q) return;
+      if (q.note) {
+        const warning = document.createElement("div");
+        warning.className = "quality-warning";
+        warning.textContent = q.note;
+        card.appendChild(warning);
+      }
+      if (!q.samples) return;
+      const panel = document.createElement("details");
+      panel.className = "quality";
+      const head = document.createElement("summary");
+      head.textContent = "Quality report · " + q.samples + (q.samples === 1 ? " sample" : " samples");
+      panel.appendChild(head);
+      const table = document.createElement("table");
+      function row(values, heading = false) {
+        const tr = table.insertRow();
+        values.forEach((value, i) => {
+          const cell = document.createElement(heading || !i ? "th" : "td");
+          cell.textContent = value;
+          tr.appendChild(cell);
+        });
+      }
+      row(["Measure", "Source", "Export"], true);
+      for (const [label, key, unit] of [
+        ["Luma", "luma", ""], ["Colour intensity", "chroma", ""],
+        ["Near black", "black_pct", "%"], ["Near white", "white_pct", "%"],
+        ["Edge contrast", "edge", ""]
+      ]) row([label, q.before[key] + unit, q.after[key] + unit]);
+      panel.appendChild(table);
+      const note = document.createElement("p");
+      note.textContent = q.ssim == null ? "Different frame shapes. Use Compare to check detail." :
+        "Luma SSIM " + q.ssim.toFixed(3) + ". Values near 1 indicate similar sampled frames. Cropping, timing and deliberate edits can lower similarity. Use Compare to check detail.";
+      panel.appendChild(note);
+      card.appendChild(panel);
     }
 
     function appendVariantCard(container, labelPrefix, data) {
@@ -1888,13 +2043,20 @@
       top.appendChild(nameEl);
       top.appendChild(badges);
 
-      const meta = document.createElement("div");
+      const meta = document.createElement("p");
       card.appendChild(top);
-      card.appendChild(meta);
+      const settings = document.createElement("details");
+      settings.className = "settings";
+      const caption = document.createElement("summary");
+      caption.textContent = "Export settings";
+      settings.appendChild(caption);
+      settings.appendChild(meta);
       meta.className = "variant-meta";
       meta.textContent =
         `${s.container || "-"} • Effects: ${s.physics || "-"} • Grain ${s.grain || "-"} • ${s.resample || "-"} • ${s.fps_speed || "-"} • ` +
-        `Audio: ${s.audio || "-"} • ${s.device || "-"} • ${s.recorded || "-"}` +
+        `Audio ${s.audio || "-"}` +
+        (s.device && s.device !== "Stripped" ? ` • ${s.device}` : "") +
+        (s.recorded && s.recorded !== "Stripped" ? ` • ${s.recorded}` : "") +
         (s.location && s.location !== "Off" ? ` • GPS: ${s.location}` : "") +
         ` • ${s.size_mb ?? "?"} MB` +
         (s.donor_note ? ` • ${s.donor_note}` : "") +
@@ -1906,11 +2068,21 @@
         const info = document.createElement("div");
         info.className = "variant-meta";
         info.textContent = `${report.mode} · ${report.width}×${report.height} · ${report.seconds}s · ` +
-          `${report.video.toUpperCase()} · Audio ${report.audio} (${report.audio_seconds}s) · Colour transfer ${report.transfer}. ` +
-          "These checks cover media properties only. Personal information may remain in the file.";
+          `${report.video.toUpperCase()} · ${report.audio === "none" ? "Silent" : report.audio.toUpperCase()} · ${s.size_mb} MB`;
+        const details = document.createElement("p");
+        details.textContent = `Audio length ${report.audio_seconds}s · Colour transfer ${report.transfer}. Personal information may remain in the file.`;
+        settings.appendChild(details);
         card.appendChild(info);
       }
 
+      if (data.tg_ok === false && data.tg_msg) {
+        const warning = document.createElement("div");
+        warning.className = "quality-warning";
+        warning.textContent = data.tg_msg;
+        card.appendChild(warning);
+      }
+      addMeasurements(card, s);
+      card.appendChild(settings);
       const actions = document.createElement("div");
       actions.className = "variant-actions";
 
@@ -2289,7 +2461,7 @@
 
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      if (isProcessing) return;
+      if (isProcessing || analysing) return;
 
       if (selectedFiles.length === 0) {
         setStatus("error", "Please select at least one video file first.");

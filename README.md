@@ -2,6 +2,19 @@
 
 A small Flask web app that re-exports videos with your chosen quality, look and file settings. It can make one export or a batch of up to 10 different versions, shows progress while it works, and lets you compare a frame from the upload and the export side by side.
 
+## Phone look and colour match
+
+1. Choose your source clip and **Single Custom**. Leave MP4 stream copy off for visual edits.
+2. In **Phone look & colour match**, choose a short reference video with similar lighting. Start at 45% and compare the export. A lower strength keeps more of the original colour. Even at 100%, changes are bounded to avoid extreme casts.
+3. Optionally balance shadows and highlights or turn on adaptive grain. The tone curve and amount of luma grain are determined once per clip. Adaptive grain replaces manual and batch grain. Both options also work without a reference.
+4. Open **Quality report** for sampled measurements and **Compare** for a visual check. **Batch** applies the same reference to each source independently.
+
+The reference is uploaded separately, sampled, then deleted after analysis. Only five numbers are used for matching, covering average luma, luma spread, two chroma channels and colour intensity. The app does not import the reference audio, tags or footage. New exports default to MP4 with no camera preset. A global colour match cannot reproduce a specific camera or relight individual subjects.
+
+The report compares up to three reduced frames at 15%, 50% and 85% of the export, adjusting for trimming, speed and horizontal mirroring. Luma SSIM averages non-overlapping 8×8 windows. The near-black and near-white rows count luma levels at or below 18 and at or above 233 on a nominal 16–235 scale. Edge contrast measures average horizontal pixel differences. Crops, motion and intentional stylistic changes can affect these measurements. They are advisory and cannot measure full-resolution detail or judge realism. Disable measurement to skip the extra decoding.
+
+For API clients, POST a video as the multipart field `reference` to `/reference/analyze`. JSON-encode the returned `profile` object into `reference_profile` for `/job/start` or `/batch/start`. Set `match_strength` from 0 to 100. The `adaptive_tone`, `adaptive_grain` and `measure_quality` fields accept `on` or `off`. Quality measurement defaults to on.
+
 ## Export choices
 
 - **Single → MP4 stream copy** copies the first H.264 or HEVC video track and optionally its AAC, MP3 or ALAC audio. It skips edits and stops if a selected codec is unsupported. Other tracks and chapters are omitted. The resulting container differs from the original.
@@ -64,6 +77,7 @@ templates/index.html   the page you use
 spoofer/
   config.py            settings, folders and limits
   presets.py           device, frame-rate, bitrate and city presets
+  look.py              colour matching, adaptive effects and sampled quality reports
   media.py             probing videos, HDR detection, before/after frames
   encoder.py           builds and runs the FFmpeg export command
   container.py         .MOV/.MP4 file patching and donor .MOV
