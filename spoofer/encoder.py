@@ -1,6 +1,7 @@
 """Builds and runs the FFmpeg export command; batch variant settings."""
 
 import math
+import mmap
 import os
 import random
 import re
@@ -437,16 +438,21 @@ def build_ffmpeg_command(
             else:
                 cmd.extend(["-c:a", "aac", "-b:a", "256k"])
 
+        if keep_audio:
+            cmd.extend(["-map_metadata:s:a", "-1", "-metadata:s:a", "encoder="])
+            if not can_acopy:
+                cmd.extend(["-flags:a", "+bitexact"])
+        if not can_vcopy:
+            cmd.extend(["-flags:v", "+bitexact", "-bsf:v", "filter_units=remove_types=6"])
         cmd.extend([
+            "-fflags", "+bitexact", "-metadata", "encoder=", "-metadata:s:v", "encoder=",
             "-map_metadata", "-1",
             "-map_metadata:s:v", "-1",
             "-map_chapters", "-1",
             "-movflags", "+faststart",
             "-f", "mp4", outp,
         ])
-        if keep_audio:
-            cmd.insert(-2, "-map_metadata:s:a")
-            cmd.insert(-2, "-1")
+
 
         w = video_info.get("width", 0)
         h = video_info.get("height", 0)
@@ -939,6 +945,7 @@ def build_ffmpeg_command(
     if clean_container:
         cmd.extend([
             "-fflags", "+bitexact",
+            "-metadata", "encoder=", "-metadata:s:v", "encoder=",
             "-flags:v", "+bitexact",
             "-colorspace", "bt709",
             "-color_primaries", "bt709",
@@ -946,7 +953,7 @@ def build_ffmpeg_command(
             "-color_range", "tv",
         ])
         if keep_audio:
-            cmd.extend(["-flags:a", "+bitexact"])
+            cmd.extend(["-flags:a", "+bitexact", "-metadata:s:a", "encoder="])
 
     # Video track vendor_id=appl + language=und (both also enforced in binary rebuilder) + sideways rotation
     if clean_container:
@@ -1218,6 +1225,15 @@ def run_ffmpeg_with_fallback(
             video_meta_items=ctx["video_meta_items"],
         )
         ctx["summary"]["leaks"] = scrub["remaining_leaks"]
+
+    else:
+        # Stream copy can retain encoder signatures inside compressed packets.
+        # Report them without overwriting media bytes.
+        with open(ctx["outp"], "rb") as src:
+            if os.fstat(src.fileno()).st_size:
+                with mmap.mmap(src.fileno(), 0, access=mmap.ACCESS_READ) as data:
+                    markers = (b"Lavf", b"Lavc", b"x264 - core", b"x265", b"FFMP", b"DataHandler")
+                    ctx["summary"]["leaks"] = sum(data.find(m) >= 0 for m in markers)
 
     out_size = os.path.getsize(ctx["outp"])
     ctx["out_size"] = out_size
