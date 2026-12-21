@@ -549,7 +549,7 @@
         <div id="batchPanel" class="batch-box">
           <div class="batch-title">Auto-Generate Unique iPhone-Grade Videos</div>
           <div class="batch-desc">
-            QuickTime <code>.MOV</code> (`qt  `, timescale <code>600</code>, sideways <code>1920×1080</code> + <code>-90°</code> flag, <code>48 kHz/192k</code> audio, lens/UUID tags, 0 <code>Lavf/Lavc/x264</code> leaks, optional Apple <code>mebx</code> tracks) + randomized anti-AI camera physics.
+            QuickTime <code>.MOV</code> (`qt  `, timescale <code>600</code>, sideways <code>1920×1080</code> + <code>-90°</code> flag, <code>48 kHz/192k</code> audio, lens/UUID tags, post-export metadata check, optional Apple <code>mebx</code> tracks) + randomized anti-AI camera physics.
           </div>
 
           <label class="small-lbl">Unique videos per source clip</label>
@@ -1846,17 +1846,17 @@
       orientBadge.textContent = s.mirrored ? "Mirrored" : "Normal";
       badges.appendChild(orientBadge);
 
-      if (s.leaks === 0) {
-        const cleanBadge = document.createElement("span");
-        cleanBadge.className = "badge clean-ok";
-        cleanBadge.textContent = "No known encoder markers found";
-        badges.appendChild(cleanBadge);
-      } else if (s.leaks > 0) {
-        const warning = document.createElement("span");
-        warning.className = "badge";
-        warning.textContent = "Encoder or container markers detected";
-        badges.appendChild(warning);
+      const audit = document.createElement("span");
+      audit.className = "badge";
+      if (s.audit_complete && s.leaks === 0) {
+        audit.classList.add("clean-ok");
+        audit.textContent = "No known metadata markers found";
+      } else {
+        const count = s.leaks || 0;
+        audit.textContent = count ? `${count} metadata finding${count === 1 ? "" : "s"}` : "";
+        if (!s.audit_complete) audit.textContent += (count ? " · " : "") + "Metadata check incomplete";
       }
+      badges.appendChild(audit);
 
       if (s.donor_tracks && s.donor_tracks > 0) {
         const donorBadge = document.createElement("span");
@@ -1889,6 +1889,7 @@
         `Audio: ${s.audio || "-"} • ${s.device || "-"} • ${s.recorded || "-"}` +
         (s.location && s.location !== "Off" ? ` • GPS: ${s.location}` : "") +
         ` • ${s.size_mb || "?"} MB (CRF ${s.crf || "?"})` +
+        (s.leak_details?.length ? ` • Review ${s.leak_details.join(", ")}` : "") +
         (s.donor_note ? ` • ${s.donor_note}` : "") +
         (s.hdr_note ? ` • ${s.hdr_note}` : "") +
         (s.res_note ? ` • ${s.res_note}` : "") +

@@ -117,7 +117,9 @@ def format_tg_caption(summary: dict, prefix: str = "") -> str:
     orient = "Mirrored" if summary.get("mirrored") else "Normal"
     head = f"{prefix}{summary.get('filename', 'video')} ({orient})"
     leaks = summary.get("leaks")
-    leak_str = " | Leaks: 0 ✓" if leaks == 0 else (f" | Leaks: {leaks}" if leaks is not None else "")
+    leak_str = f" | Metadata findings: {leaks}" if leaks is not None else ""
+    if summary.get("audit_complete") is False:
+        leak_str += " | Metadata check incomplete"
     details = (
         f"Grain: {summary.get('grain', '-')} | {summary.get('fps_speed', '-')}\n"
         f"Physics: {summary.get('physics', '-')}\n"

@@ -1,7 +1,6 @@
 """Builds and runs the FFmpeg export command; batch variant settings."""
 
 import math
-import mmap
 import os
 import random
 import re
@@ -10,6 +9,7 @@ import subprocess
 import uuid
 from datetime import datetime, timedelta, timezone
 from .config import JOB_ROOT, logger
+from .audit import audit_export
 from .container import scrub_video_leaks
 from .media import has_hevc_encoder, hdr_kind, hdr_to_sdr_filter
 from .presets import (
@@ -470,7 +470,7 @@ def build_ffmpeg_command(
             "grain": "0 (Original)",
             "fps_speed": "1.000x / Original fps",
             "audio": "Original (Lossless Copy)" if (keep_audio and can_acopy) else ("256k AAC" if keep_audio else "Removed"),
-            "container": "MP4 (+faststart • Clean Metadata)",
+            "container": "MP4 (+faststart)",
             "crf": "Lossless" if can_vcopy else 14,
             "donor_tracks": 0,
         }
@@ -1098,7 +1098,7 @@ def build_ffmpeg_command(
     tz_label = f"UTC{sign}{tz_h:02d}:{tz_m:02d}"
     time_summary = rec_dt.strftime(f"%Y-%m-%d %H:%M ({tz_label})") if rec_dt else "Stripped"
 
-    container_flags = ["MOV qt/600 (moov@end)" if (use_mov and clean_container) else ("MOV" if use_mov else "MP4")]
+    container_flags = ["MOV" if use_mov else "MP4"]
     container_flags.append("HEVC" if use_hevc else "H.264")
     if is_apple and clean_container:
         container_flags.append("appl")
@@ -1215,7 +1215,7 @@ def run_ffmpeg_with_fallback(
         return False, result.stderr[-350:], ctx
 
     if ctx["clean_container"] and ctx["use_mov"]:
-        scrub = scrub_video_leaks(
+        scrub_video_leaks(
             ctx["outp"],
             is_apple=ctx["is_apple_clean"],
             use_mov=ctx["use_mov"],
@@ -1224,16 +1224,12 @@ def run_ffmpeg_with_fallback(
             top_meta_items=ctx["top_meta_items"],
             video_meta_items=ctx["video_meta_items"],
         )
-        ctx["summary"]["leaks"] = scrub["remaining_leaks"]
 
-    else:
-        # Stream copy can retain encoder signatures inside compressed packets.
-        # Report them without overwriting media bytes.
-        with open(ctx["outp"], "rb") as src:
-            if os.fstat(src.fileno()).st_size:
-                with mmap.mmap(src.fileno(), 0, access=mmap.ACCESS_READ) as data:
-                    markers = (b"Lavf", b"Lavc", b"x264 - core", b"x265", b"FFMP", b"DataHandler")
-                    ctx["summary"]["leaks"] = sum(data.find(m) >= 0 for m in markers)
+    summary = ctx["summary"]
+    report = audit_export(ctx["outp"], allow_location=summary["location"] != "Off")
+    summary.update(report)
+    if report["container_details"]:
+        summary["container"] += " • " + report["container_details"]
 
     out_size = os.path.getsize(ctx["outp"])
     ctx["out_size"] = out_size
