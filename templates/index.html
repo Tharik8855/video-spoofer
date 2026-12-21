@@ -593,7 +593,7 @@
         <div id="singlePresetBar" class="hidden">
           <div class="physics-panel" style="padding: 10px 13px; margin-bottom: 10px;">
             <label class="toggle-row" style="margin-top: 0;">
-              <span><strong>✨ 100% Original Quality (Lossless Metadata Strip)</strong><br><span style="font-size:0.74rem;color:var(--muted);">Zero re-encoding (<code>-c copy</code>), strips AI/GPS/software tags, clean IG-safe MP4</span></span>
+              <span><strong>✨ 100% Original Quality (Lossless Metadata Strip)</strong><br><span style="font-size:0.74rem;color:var(--muted);">Copies compatible streams into MP4. Embedded encoder markers can remain. Turn this off to re-encode.</span></span>
               <input id="lossless_copy" name="lossless_copy" type="checkbox">
             </label>
           </div>
@@ -1849,8 +1849,13 @@
       if (s.leaks === 0) {
         const cleanBadge = document.createElement("span");
         cleanBadge.className = "badge clean-ok";
-        cleanBadge.textContent = "0 Leaks ✓";
+        cleanBadge.textContent = "No known encoder markers found";
         badges.appendChild(cleanBadge);
+      } else if (s.leaks > 0) {
+        const warning = document.createElement("span");
+        warning.className = "badge";
+        warning.textContent = "Encoder or container markers detected";
+        badges.appendChild(warning);
       }
 
       if (s.donor_tracks && s.donor_tracks > 0) {
