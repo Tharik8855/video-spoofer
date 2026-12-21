@@ -142,6 +142,18 @@ def resolve_recording_time(form: dict, city_tz_minutes: int | None) -> tuple[dat
     return now_local - timedelta(minutes=mins_ago, seconds=secs_ago), tz_minutes
 
 
+JITTER_LAT = 0.0028
+JITTER_LON = 0.0035
+
+
+def location_radius(form, lat):
+    """Bound the selected coordinate offset in metres, not sensor precision."""
+    if form.get("gps_jitter") == "on":
+        nearest = max(0, abs(lat) - 2 * JITTER_LAT)
+        return math.ceil(112000 * math.hypot(JITTER_LAT, JITTER_LON * math.cos(math.radians(nearest))))
+    return parse_float(form.get("location_radius"), 0, 0, 100000)
+
+
 def resolve_location(form: dict) -> tuple[str, float | None, float | None, float | None, int | None]:
     loc_preset = form.get("location_preset", "off")
     add_jitter = form.get("gps_jitter") == "on"
@@ -161,8 +173,8 @@ def resolve_location(form: dict) -> tuple[str, float | None, float | None, float
         return "Off", None, None, None, None
 
     if add_jitter:
-        lat = max(-90.0, min(90.0, lat + random.uniform(-0.0028, 0.0028)))
-        lon = max(-180.0, min(180.0, lon + random.uniform(-0.0035, 0.0035)))
+        lat = max(-90.0, min(90.0, lat + random.uniform(-JITTER_LAT, JITTER_LAT)))
+        lon = max(-180.0, min(180.0, lon + random.uniform(-JITTER_LON, JITTER_LON)))
         alt = max(0.0, alt + random.uniform(-3.0, 5.0))
 
     return label, lat, lon, alt, tz_mins
@@ -270,7 +282,7 @@ def generate_batch_configs(base_form: dict, count: int, mirrored_count: int, int
     native_mov = base_form.get("native_mov", "on") == "on"
     iphone_sideways = base_form.get("iphone_sideways", "on") == "on"
     graft_donor = base_form.get("graft_donor", "on") == "on"
-    video_codec = base_form.get("video_codec", "h264")
+    video_codec = base_form.get("video_codec", "auto")
     output_res = base_form.get("output_res", "keep")
     bitrate_cap = base_form.get("bitrate_cap", "crf_unlim")
     location_preset = base_form.get("location_preset", "off")
@@ -375,7 +387,8 @@ def generate_batch_configs(base_form: dict, count: int, mirrored_count: int, int
             "custom_filename": "",
             "_img_num": str(img_num),
             "location_preset": location_preset,
-            "gps_jitter": "on" if (gps_jitter or location_preset != "off") else "off",
+            "location_radius": base_form.get("location_radius", ""),
+            "gps_jitter": "on" if gps_jitter else "off",
             "custom_lat": custom_lat,
             "custom_lon": custom_lon,
             "custom_alt": custom_alt,
@@ -573,8 +586,8 @@ def build_ffmpeg_command(
     native_mov = form.get("native_mov", "on") == "on"
     iphone_sideways = form.get("iphone_sideways", "on") == "on"
     graft_donor = form.get("graft_donor", "on") == "on"
-    req_codec = (form.get("video_codec") or "h264").lower()
-    use_hevc = (req_codec == "hevc") and has_hevc_encoder()
+    req_codec = (form.get("video_codec") or "auto").lower()
+    use_hevc = (req_codec == "hevc" or (req_codec == "auto" and is_apple)) and has_hevc_encoder()
     crf = parse_int(form.get("crf"), 16, 12, 28)
 
     loc_label, lat, lon, alt, city_tz_mins = resolve_location(form)
@@ -1046,6 +1059,15 @@ def build_ffmpeg_command(
             cmd.extend(["-metadata", f"location={iso_short}"])
             cmd.extend(["-metadata", f"location-eng={iso_short}"])
         gps_summary = f"{loc_label} ({lat:.4f}, {lon:.4f})"
+        radius = location_radius(form, lat)
+        if is_apple and radius > 0:
+            key = "com.apple.quicktime.location.accuracy.horizontal"
+            value = f"{radius:g}"
+            if use_mov and clean_container:
+                top_meta_items.append((key, 1, value.encode("ascii")))
+            else:
+                cmd.extend(["-metadata", f"{key}={value}"])
+            gps_summary += f" · preset radius {value} m"
 
     if expected_out_dur > 0.5:
         cmd.extend(["-t", f"{expected_out_dur:.3f}"])

@@ -794,9 +794,10 @@
             <div class="control">
               <label class="small-lbl" for="video_codec">Video Codec</label>
               <select id="video_codec" name="video_codec">
-                <option value="h264" selected>H.264 (avc1 → "H.264", ~16 Mbps) — Fast &amp; Render-safe (recommended)</option>
+                <option value="auto" selected>Auto — {% if hevc_available %}HEVC for iPhone, H.264 otherwise{% else %}H.264 (HEVC unavailable){% endif %}</option>
+                <option value="h264">H.264 (avc1) — Faster encoding</option>
                 {% if hevc_available %}
-                <option value="hevc">HEVC (hvc1 → "HEVC", ≤8.5 Mbps) — Smaller files, slower on Free Tier</option>
+                <option value="hevc">HEVC (hvc1) — Slower encoding</option>
                 {% endif %}
               </select>
             </div>
@@ -850,8 +851,13 @@
               </div>
             </div>
 
+            <div id="radiusRow" class="hidden">
+              <label class="small-lbl" for="location_radius">Horizontal radius in meters (optional)</label>
+              <input id="location_radius" name="location_radius" type="number" step="any" min="0" max="100000" placeholder="Leave blank if unknown">
+            </div>
+            <div id="gpsInfo" class="mini-note">With GPS enabled, processed iPhone MOV files also store the selected point in a timed location track. The randomized radius describes the preset offset, not a sensor measurement.</div>
             <label class="toggle-row" id="jitterRow">
-              <span>Add random ±300m GPS jitter (unique per clip)</span>
+              <span>Randomize location and calculate the maximum offset in meters</span>
               <input id="gps_jitter" name="gps_jitter" type="checkbox" checked>
             </label>
 
@@ -1533,7 +1539,7 @@
       if (phone) setMode("single");
       const cfg = phone ? {
         ...PRESETS.crisp, device_preset: "iphone12pro", native_mov: true,
-        output_res: "1080p", target_fps: "30", video_codec: "h264",
+        output_res: "1080p", target_fps: "30", video_codec: "auto",
         location_preset: "off", gps_jitter: false, graft_donor: false, lossless_copy: false
       } : PRESETS[name];
       if (!cfg) {
@@ -1739,6 +1745,8 @@
     function syncLocationUI(fromUserChange = false) {
       const loc = $("location_preset").value;
       $("customLocFields").classList.toggle("hidden", loc !== "custom");
+      $("radiusRow").classList.toggle("hidden", loc === "off" || $("gps_jitter").checked);
+      $("gpsInfo").classList.toggle("hidden", loc === "off");
       $("jitterRow").classList.toggle("hidden", loc === "off");
       // Safety lock: selecting any preset GPS city auto-syncs Timezone dropdown to that city
       if (fromUserChange && (loc in CITY_TZ_OFFSETS)) {
@@ -1746,6 +1754,7 @@
       }
       updateTzPreview();
     }
+    $("gps_jitter").addEventListener("change", () => syncLocationUI());
     $("location_preset").addEventListener("change", () => syncLocationUI(true));
     syncLocationUI(false);
 
@@ -1889,6 +1898,7 @@
         `Audio: ${s.audio || "-"} • ${s.device || "-"} • ${s.recorded || "-"}` +
         (s.location && s.location !== "Off" ? ` • GPS: ${s.location}` : "") +
         ` • ${s.size_mb || "?"} MB (CRF ${s.crf || "?"})` +
+        (s.location_track ? " • Preset location track (mebx)" : "") +
         (s.leak_details?.length ? ` • Review ${s.leak_details.join(", ")}` : "") +
         (s.donor_note ? ` • ${s.donor_note}` : "") +
         (s.hdr_note ? ` • ${s.hdr_note}` : "") +

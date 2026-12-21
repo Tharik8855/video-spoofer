@@ -54,7 +54,8 @@ def test_hdr_detection():
 
 
 def test_neutral_settings_copy_audio():
-    form = {"speed": "1.0", "audio_pitch": "0", "audio_lowpass": "20000"}
+    form = {"speed": "1.0", "audio_pitch": "0", "audio_lowpass": "20000",
+            "trim_start": "0", "trim_end": "0"}
     cmd, ctx = build_ffmpeg_command("in.mp4", "/tmp", "x", form, dict(VIDEO))
     assert cmd[cmd.index("-c:a") + 1] == "copy"
     assert ctx["summary"]["audio"].startswith("Original")

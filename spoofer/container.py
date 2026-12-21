@@ -390,6 +390,59 @@ def _rebuild_container(
     return _qt_box(container_type, b"".join(out_chunks))
 
 
+def _location_track(moov: bytes, offset: int, point: bytes) -> bytes:
+    """Add one global mebx sample covering the movie, using its chosen GPS point.
+
+    Insert a separate mdat before the trailing moov so existing chunk offsets
+    stay valid. Only handle the version-zero movie headers used for short clips.
+    https://developer.apple.com/documentation/quicktime-file-format/overview_of_timed_metadata
+    """
+    for kind, pos, hdr, size in _iter_boxes(moov, 8):
+        if kind == b"mvhd":
+            start = pos + hdr
+            if size - hdr != 100 or moov[start] != 0:
+                return moov
+            created, modified, scale, duration = struct.unpack_from(">4I", moov, start + 4)
+            next_id = pos + size - 4
+            track_id = struct.unpack_from(">I", moov, next_id)[0]
+            break
+    else:
+        return moov
+    if not scale or not 0 < duration < 0xffffffff or not 0 < track_id < 0xffffffff:
+        return moov
+
+    box = _qt_box
+    def words(*values):
+        return struct.pack(f">{len(values)}I", *values)
+
+    # Local key 1 maps a UTF-8 ISO 6709 value to the QuickTime location key.
+    key = box(b"keyd", b"mdtacom.apple.quicktime.location.ISO6709")
+    dtype = box(b"dtyp", words(0, 1))
+    keys = box(b"keys", box(words(1), key + dtype))
+    entry = box(b"mebx", words(0, 1) + keys)
+    sample = box(words(1), point)
+    stbl = box(b"stbl", (
+        box(b"stsd", words(0, 1) + entry)
+        + box(b"stts", words(0, 1, 1, duration))
+        + box(b"stsc", words(0, 1, 1, 1, 1))
+        + box(b"stsz", words(0, len(sample), 1))
+        + box(b"co64", words(0, 1) + struct.pack(">Q", offset + 8))
+    ))
+    gmhd = box(b"gmhd", box(b"gmin", bytes(16)))
+    dref = box(b"dref", words(0, 1) + box(b"alis", words(1)))
+    data_handler = box(b"hdlr", words(0) + b"dhlralisappl" + bytes(8) + b"\x00")
+    minf = box(b"minf", gmhd + data_handler + box(b"dinf", dref) + stbl)
+    name = b"Preset Location"
+    hdlr = box(b"hdlr", words(0) + b"mhlrmetaappl" + bytes(8) + bytes([len(name)]) + name)
+    mdhd = box(b"mdhd", words(0, created, modified, scale, duration, 0x55c40000))
+    matrix = words(65536, 0, 0, 0, 65536, 0, 0, 0, 1 << 30)
+    tkhd = box(b"tkhd", words(3, created, modified, track_id, 0, duration)
+               + bytes(16) + matrix + bytes(8))
+    track = box(b"trak", tkhd + box(b"mdia", mdhd + hdlr + minf))
+    payload = moov[8:next_id] + words(track_id + 1) + moov[next_id + 4:]
+    return box(b"mdat", sample) + box(b"moov", payload + track)
+
+
 def scrub_video_leaks(
     file_path: str,
     is_apple: bool = True,
@@ -494,6 +547,11 @@ def scrub_video_leaks(
                 stats=stats,
             )
 
+            if is_apple and use_mov:
+                for key, _, value in top_meta_items or []:
+                    if key == "com.apple.quicktime.location.ISO6709":
+                        new_moov = _location_track(new_moov, m_pos, value)
+                        break
             fh.seek(m_pos)
             fh.write(new_moov)
             if trailing_tail:
