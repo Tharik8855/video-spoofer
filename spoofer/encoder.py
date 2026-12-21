@@ -608,11 +608,8 @@ def build_ffmpeg_command(
     raw_fmt_dur = video_info.get("duration", 0.0)
     raw_v_dur = video_info.get("video_duration", 0.0) or raw_fmt_dur
     raw_a_dur = video_info.get("audio_duration", 0.0)
-    # Match video length to audio length when source audio is shorter (prevents silent tail giveaway)
-    if keep_audio and raw_a_dur > 0.5 and raw_v_dur > 0.5:
-        duration = min(raw_v_dur, raw_a_dur)
-    else:
-        duration = raw_v_dur or raw_fmt_dur
+    # Keep every requested frame. The audio filter pads or trims to this duration.
+    duration = raw_v_dur or raw_fmt_dur
 
     orig_w = video_info["width"]
     orig_h = video_info["height"]
@@ -767,7 +764,7 @@ def build_ffmpeg_command(
     cmd = ["ffmpeg", "-y", "-threads", "1", "-filter_threads", "1", "-filter_complex_threads", "1"]
     if applied_trim_start > 0:
         cmd.extend(["-ss", f"{applied_trim_start:.2f}"])
-    if trimmed_dur > 0 and (applied_trim_end > 0 or (keep_audio and raw_a_dur > 0.5 and raw_a_dur + 0.04 < raw_v_dur)):
+    if trimmed_dur > 0 and applied_trim_end > 0:
         cmd.extend(["-t", f"{trimmed_dur:.3f}"])
     cmd.extend(["-i", inp])
     use_ambient = keep_audio and ambient_noise
@@ -804,6 +801,8 @@ def build_ffmpeg_command(
     # Keep the original audio untouched when no audio setting changes it (no re-compression loss)
     audio_copy = (
         keep_audio
+        and raw_a_dur > 0 and abs(raw_a_dur - duration) <= 0.025
+        and applied_trim_start == 0 and applied_trim_end == 0
         and not use_ambient
         and abs(speed - 1.0) < 0.0005
         and abs(audio_pitch) < 0.1
