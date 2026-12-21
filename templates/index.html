@@ -599,7 +599,8 @@
           </div>
           <div class="preset-row">
             <button type="button" class="preset-btn active" data-preset="crisp">✨ Original HQ</button>
-            <button type="button" class="preset-btn" data-preset="balanced">Balanced</button>
+            <button type="button" class="preset-btn" data-preset="phone12" title="Single MOV export with GPS off. Check the recording date and iOS version before exporting.">iPhone 12 Pro · 1080p30 MOV</button>
+          <button type="button" class="preset-btn" data-preset="balanced">Balanced</button>
             <button type="button" class="preset-btn ultra-btn" data-preset="ultra">Max AI-Hide</button>
             <button type="button" class="preset-btn" data-preset="custom">Custom</button>
             <button type="button" class="preset-btn random-btn" id="randomBtn" title="Randomize Sliders">🎲</button>
@@ -1528,7 +1529,13 @@
     }
 
     function applyPreset(name) {
-      const cfg = PRESETS[name];
+      const phone = name === "phone12";
+      if (phone) setMode("single");
+      const cfg = phone ? {
+        ...PRESETS.crisp, device_preset: "iphone12pro", native_mov: true,
+        output_res: "1080p", target_fps: "30", video_codec: "h264",
+        location_preset: "off", gps_jitter: false, graft_donor: false, lossless_copy: false
+      } : PRESETS[name];
       if (!cfg) {
         setActivePresetButton("custom");
         return;
@@ -1539,6 +1546,11 @@
         if (el.type === "checkbox") el.checked = val;
         else el.value = val;
       });
+      if (phone) {
+        for (const id of ["device_preset", "location_preset", "native_mov"]) {
+          $(id).dispatchEvent(new Event("change"));
+        }
+      }
       updateReadouts();
       setActivePresetButton(name);
     }
