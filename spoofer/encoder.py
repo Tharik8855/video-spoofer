@@ -10,6 +10,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from .config import JOB_ROOT, logger
 from .audit import audit_export
+from . import editing
 from .container import scrub_video_leaks
 from .media import has_hevc_encoder, hdr_kind, hdr_to_sdr_filter
 from .presets import (
@@ -402,6 +403,7 @@ def generate_batch_configs(base_form: dict, count: int, mirrored_count: int, int
             "clean_container": "on",
             "crf": str(random.randint(*p["crf"])),
         }
+        cfg.update({k: v for k, v in base_form.items() if k.startswith("edit_")})
         variants.append(cfg)
 
     return variants
@@ -668,6 +670,7 @@ def build_ffmpeg_command(
     hdr_filter = hdr_to_sdr_filter(video_info)
     if hdr_filter:
         vf_parts.append(hdr_filter)
+    vf_parts.extend(editing.picture(form))
 
     # 1. Optical wide-angle lens barrel distortion
     lens_factor = 1.0
@@ -770,8 +773,11 @@ def build_ffmpeg_command(
     if speed != 1.0:
         vf_parts.append(f"setpts={round(1.0 / speed, 6)}*PTS")
 
-    if target_fps:
+    if editing.enabled(form, "smooth"):
+        vf_parts.append(f"format=yuv420p,framerate=fps={target_fps or 30}:scene=8.2")
+    elif target_fps:
         vf_parts.append(f"fps={target_fps}")
+    vf_parts.extend(editing.grain_filters(form, target_w, target_h))
 
     # Authentic iPhone sideways storage: transpose=2 (90 deg CCW -> 1920x1080) + tkhd 90 deg CW rotation flag
     if sideways_active:
@@ -818,8 +824,10 @@ def build_ffmpeg_command(
     vol_db = 0.0
     audio_bitrate = "192k" if is_apple else "160k"
     # Keep the original audio untouched when no audio setting changes it (no re-compression loss)
+    audio_edits = editing.sound(form)
     audio_copy = (
         keep_audio
+        and not audio_edits
         and raw_a_dur > 0 and abs(raw_a_dur - duration) <= 0.025
         and applied_trim_start == 0 and applied_trim_end == 0
         and not use_ambient
@@ -855,6 +863,7 @@ def build_ffmpeg_command(
             af_parts.append(f"volume={vol_db}dB")
             af_parts.append("highpass=f=25")
 
+        af_parts.extend(audio_edits)
         af_parts.append("aformat=sample_rates=48000:channel_layouts=stereo")
         audio_sync_tail = f",apad,atrim=0:{expected_out_dur:.3f},asetpts=PTS-STARTPTS" if expected_out_dur > 0.5 else ""
 
@@ -1145,7 +1154,7 @@ def build_ffmpeg_command(
         "physics": physics_desc,
         "resample": f"{resample_pct}% → {res_desc}",
         "grain": f"{grain} ({style_lbl}) / Vig {vignette:.2f}",
-        "fps_speed": f"{speed:.3f}x / {fps_key if fps_key != 'orig' else 'Orig'} fps (GOP {gop})",
+        "fps_speed": f"{speed:.3f}x / {fps_key if fps_key != 'orig' else ('30' if editing.enabled(form, 'smooth') else 'Orig')} fps (GOP {gop})",
         "audio": audio_desc,
         "container": " • ".join(container_flags),
         "crf": crf,

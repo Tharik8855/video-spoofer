@@ -21,6 +21,7 @@ from .config import (
 from .container import get_active_donor
 from .encoder import run_ffmpeg_with_fallback
 from .media import make_before_after, probe_video
+from .studio_preview import quality_summary
 from .telegram import format_tg_caption, resolve_telegram_creds, telegram_send_document
 
 
@@ -139,6 +140,7 @@ def _single_job_worker(job_id: str, inp: str, form: dict) -> None:
         has_preview = make_before_after(inp, ctx["outp"], ctx, video_info, job_dir)
 
         summary = ctx["summary"]
+        summary["quality"] = quality_summary(inp, ctx["outp"], video_info)
         tg_ok = None
         tg_msg = ""
         if form.get("tg_send") == "on":
@@ -208,6 +210,7 @@ def render_batch_variant(batch_id: str, idx: int, on_progress=None, preview_dir:
 
     download_name = ctx["download_name"]
     summary = ctx["summary"]
+    summary["quality"] = quality_summary(inp, ctx["outp"], manifest["video_info"])
     outp = ctx["outp"]
     out_mime = ctx["out_mime"]
 

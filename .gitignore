@@ -4,3 +4,13 @@ __pycache__/
 .venv/
 venv/
 .env
+
+# Local media and temporary exports
+*.mov
+*.MOV
+*.mp4
+*.MP4
+uploads/
+outputs/
+batches/
+jobs/

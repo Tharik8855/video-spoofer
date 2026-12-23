@@ -1,6 +1,12 @@
-# Video Spoofer
+# Video Studio
 
 A small Flask web app that re-exports videos with your chosen quality, look and file settings. It can make one export or a batch of up to 10 different versions, shows progress while it works, and lets you compare a frame from the upload and the export side by side.
+
+## Editing and previews
+
+Choose a clip, then use **Editing** to adjust grading, light, grain, repair, motion and audio. **Live preview** renders up to three seconds from the start, middle or end at a reduced resolution. Drag the divider to compare frames. The preview includes Editing effects only. A full export also uses the settings under Tools. Lossless copy bypasses editing.
+
+Saved editing presets stay in the current browser. Single exports start with Balanced, iPhone 12 Pro Max, Miami and automatic codec selection. Choose Off in Location to omit the generated location. The preset coordinates and radius are synthetic. They do not establish where a clip was recorded.
 
 ## Run it on your computer
 
@@ -8,10 +14,12 @@ You need **Python 3.10+** and **FFmpeg** (with `ffprobe`) installed and on your 
 
 ```bash
 pip install -r requirements.txt
-python app.py
+python start.py
 ```
 
-Then open http://localhost:5000 in your browser.
+Then open http://127.0.0.1:5187 in your browser.
+
+The local launcher stores working files under the system temporary directory in `VideoStudioLocal`. For a hosted instance, use `app:app` and configure `APP_PIN` and `SECRET_KEY` before exposing uploads to others. Preview and export processing run on the server.
 
 To run it the same way as on Render:
 
@@ -43,8 +51,15 @@ The tests make short test clips with FFmpeg, run single, HDR and batch exports t
 
 ```
 app.py                 web pages and routes (Render runs this)
-templates/index.html   the page you use
+start.py               local launcher
+templates/index.html   main interface
+templates/editing.html editing panel
+static/editing.js      live comparison and browser presets
+static/editing.css     editing styles
 spoofer/
+  editing.py           shared editing filters
+  studio_preview.py    sample rendering and export metrics
+  audit.py             metadata report
   config.py            settings, folders and limits
   presets.py           device, frame-rate, bitrate and city presets
   media.py             probing videos, HDR detection, before/after frames

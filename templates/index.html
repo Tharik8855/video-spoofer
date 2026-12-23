@@ -501,25 +501,87 @@
     .compare-wrap figcaption { font-size: 0.85rem; font-weight: 800; margin-bottom: 4px; color: #e2e8f0; }
     .compare-tip { grid-column: 1 / -1; font-size: 0.75rem; color: var(--muted); }
     .hidden { display: none; }
+    :root{--bg:#0e1013;--card:#181b20;--panel:#20242a;--border:#343941;--muted:#a3abb6;--accent:#92e7c1}
+    .wrap{max-width:670px}body{padding:24px 14px}h1{display:flex;align-items:center;gap:11px;font-size:23px;letter-spacing:-.7px}.subtitle{margin:5px 0 0 44px;font-size:12px}
+    .card{padding:18px;border:1px solid #2c3036;border-radius:20px;box-shadow:none}
+    .upload-box{background:#152521;border:1px dashed #528974;border-radius:14px;padding:24px 8px;display:block;text-align:center}.upload-box:hover,.upload-box.over{background:#203832;border-color:#9cf4cc}.upload-title{margin:8px 0 4px;color:#edfff8}.upload-hint{font-size:12px;color:#a8bcb5}
+    .mode-tabs{display:flex;gap:4px;padding:4px;background:#101215;border-radius:12px;margin:16px 0}
+    #tabSingle{order:-1}.mode-tabs .mode-tab{flex:1;background:transparent;color:#aab2bd;border:none;border-radius:9px;padding:10px;font-size:14px}
+    .mode-tabs .mode-tab.active{background:#2c3139;color:white;box-shadow:0 1px 5px #0004}
+    .preset-row{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px}
+    .preset-row .preset-btn{flex:1;background:#20242a;border:1px solid #363b43;border-radius:9px;color:#cbd2dc;padding:10px 6px;font-size:13px;font-weight:600}
+    .preset-row .preset-btn.active{background:#1b352d;border-color:#69c69e;color:#a9f7d4}
+    
+    #quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:16px}#quick>div:last-child{grid-column:1/-1}
+    #quick select{width:100%;font-size:14px;padding:11px 9px;border-radius:9px;background:#101317;color:#f1f5f9;border:1px solid #353a42}
+    #quick label{font-weight:500;display:block;margin-bottom:6px;color:#bac2ce}
+    #more{background:transparent;border:none;border-top:1px solid #30353b;border-radius:0;margin:0 0 10px}#more>summary{color:#c6cdd6;padding:14px 0;font-size:14px}
+    #submitBtn{background:#9cf4cc;color:#10271e;box-shadow:none;font-size:15px;border-radius:11px;margin:0;padding:14px}#submitBtn:hover{background:#b4ffdc}
+    @media(max-width:450px){body{padding:12px 8px}.card{padding:12px}#quick{grid-template-columns:1fr}.preset-row .preset-btn{font-size:12px}}
+    #adjust{border-top:1px solid #30353b;padding:12px 0 16px}
+    .tools,#looks{display:flex;align-items:center;gap:6px}.tools{justify-content:space-between;margin-bottom:16px}
+    .tools button{background:none;color:#aab3c0;padding:7px 10px;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer}
+    .tools button[aria-pressed=true]{color:#a1f2cf;background:#233b33}
+    .tools button:hover{color:white;background:#2c333b}#resetPage{font-size:12px;font-weight:500}
+    .adjust-grid:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 26px;align-items:center}
+    #adjust .control,#adjust .toggle-row{margin:0;min-width:0}
+    #adjust .control-header,#adjust .toggle-row,#adjust .small-lbl{font-size:13px;color:#dbe1e9;font-weight:500;gap:6px;align-items:center}
+    #adjust .control-val{color:#a1f2cf;font:600 12px ui-monospace,monospace}
+    #adjust input[type=range]{display:block;margin:0;height:18px;cursor:pointer;appearance:none;background:transparent}
+    #adjust input[type=range]::-webkit-slider-runnable-track{height:4px;background:linear-gradient(to right,#95edc5 var(--fill),#3b434f var(--fill));border-radius:8px}
+    #adjust input[type=range]::-webkit-slider-thumb{appearance:none;background:#abf6d5;border:2px solid #18261f;width:15px;height:15px;border-radius:50%;margin-top:-5px}
+    #adjust select{font-size:13px;padding:8px;background:#101317;border:1px solid #353a42;color:#edf2f7;border-radius:8px}
+    #adjust .toggle-row{justify-content:flex-start;display:flex;flex-direction:row-reverse;justify-content:flex-end}
+    #adjust input[type=checkbox]{accent-color:#9cf4cc;width:17px;height:17px;margin:0}
+    #skipLook{color:#fbd498}#skipLook:not([hidden]){display:block;margin-top:12px}
+    @media(max-width:450px){.adjust-grid:not([hidden]){gap:12px 16px}.tools button{padding:7px 6px}#looks{gap:1px}#adjust .control-header,#adjust .toggle-row{font-size:12px}}
+    @media(max-width:360px){.adjust-grid:not([hidden]){grid-template-columns:1fr}}
+    .preset-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+    .preset-row .preset-btn{font-size:12px;padding:10px 2px;white-space:normal}
+    .preset-row [data-preset=phone12]{order:1}#randomBtn{order:2;color:#a1f2cf}
+    #adjust .tools{margin:0 0 8px;font-size:14px}
+    #looks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:18px}
+    #looks button{padding:9px 2px;background:#22262c;color:#c3cbd6;border:1px solid transparent;border-radius:8px;font-size:13px;font-weight:500;cursor:pointer}
+    #looks button:hover{border-color:#63736e}
+    #looks button[aria-pressed=true]{background:#1b352d;color:#a9f7d4;border-color:#65bc97}
+    #adjust [hidden],#more,.hidden{display:none!important}
+    #adjust .stack .toggle-row{margin-top:12px}
+    #adjust .stack .toggle-row:first-child{margin-top:0}
+    #adjust .stack .control{margin-top:12px}
+    #adjust .field-grid>*{min-width:0}
+    #adjust .field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    #adjust .field-grid.full{grid-template-columns:1fr}
+    #adjust .field-grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+    #adjust .wide,#customNameWrap{grid-column:1/-1}
+    #adjust .toggle-row input{flex-shrink:0}
+    #adjust select,#adjust input:not([type=checkbox],[type=range],[type=file]){min-width:0;width:100%;margin-top:4px}
+    #adjust .section-body{border:none;padding:0}
+    #adjust .mini-note{line-height:1.55;color:#aeb8c6}
+    #adjust .control-header{flex-wrap:wrap}
+    #quick{grid-template-columns:1.25fr 1fr 1.2fr}
+    #quick>div:last-child{grid-column:auto}
+    #quick select{font-size:13px}
+    .upload-box{padding:15px 8px}
+    #adjust{padding-bottom:20px}
+    @media(max-width:600px){.preset-row{grid-template-columns:repeat(3,1fr)}#quick{grid-template-columns:repeat(2,minmax(0,1fr))}#quick>div:last-child{grid-column:1/-1}#looks button{font-size:12px}}
+    @media(max-width:420px){ #looks{grid-template-columns:repeat(3,1fr)}#adjust .field-grid,#adjust .field-grid.three{grid-template-columns:1fr}}
+    #singlePresetBar>.physics-panel{display:none}
   </style>
+  <link rel="stylesheet" href="/static/editing.css">
 </head>
 <body>
   <div class="wrap">
     <div class="topbar">
       <div>
-        <h1>Video Spoofer</h1>
-        <p class="subtitle">iPhone .MOV forensics (600/sideways/48kHz/mebx) + anti-AI camera physics.</p>
+        <h1><svg width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#9cf4cc"/><path d="M9 10v12M13 8v16l12-8z" fill="#10251e" stroke="#10251e" stroke-width="2" stroke-linejoin="round"/></svg>Video Studio</h1>
+        <p class="subtitle">Video Spoofer &nbsp; / &nbsp; Local workspace</p>
       </div>
       {% if pin_enabled %}
       <a class="lock-btn" href="/logout">🔒 Lock</a>
       {% endif %}
     </div>
 
-    {% if not pin_enabled %}
-    <div class="pin-banner">
-      🔓 <strong>PIN Lock is off.</strong> Add an <code>APP_PIN</code> environment variable in Render to lock this URL.
-    </div>
-    {% endif %}
+
 
     <div class="card">
       <form id="spoofForm" method="post" enctype="multipart/form-data">
@@ -527,8 +589,9 @@
 
         <label class="upload-box" for="videoInput">
           <input id="videoInput" type="file" name="video" accept="video/*" multiple>
-          <div class="upload-title" id="uploadTitle">Tap to choose 1 or more videos</div>
-          <div class="upload-hint" id="fileInfo">Select multiple clips from Photos — Max {{ max_upload_mb }} MB per clip</div>
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#9cf4cc" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4M12 16V3m-5 5 5-5 5 5"/></svg>
+          <div class="upload-title" id="uploadTitle">Drop videos here or browse</div>
+          <div class="upload-hint" id="fileInfo">MP4, MOV and other video files · Up to {{ max_upload_mb }} MB per clip</div>
         </label>
 
         <div id="fileQueue" class="file-queue">
@@ -541,8 +604,8 @@
 
         <!-- Mode Switcher -->
         <div class="mode-tabs">
-          <button type="button" class="mode-tab batch-tab active" id="tabBatch">🎲 Batch Randomize</button>
-          <button type="button" class="mode-tab" id="tabSingle">🎛️ Single Custom</button>
+          <button type="button" class="mode-tab batch-tab active" id="tabBatch">Batch</button>
+          <button type="button" class="mode-tab" id="tabSingle">Single</button>
         </div>
 
         <!-- BATCH RANDOMIZE PANEL -->
@@ -598,15 +661,48 @@
             </label>
           </div>
           <div class="preset-row">
-            <button type="button" class="preset-btn active" data-preset="crisp">✨ Original HQ</button>
-            <button type="button" class="preset-btn" data-preset="phone12" title="Single MOV export with GPS off. Check the recording date and iOS version before exporting.">iPhone 12 Pro · 1080p30 MOV</button>
+            <button type="button" class="preset-btn active" data-preset="crisp">Original</button>
+            <button type="button" class="preset-btn" data-preset="phone12" title="Single MOV export with GPS off. Check the recording date and iOS version before exporting.">12 Pro MOV</button>
           <button type="button" class="preset-btn" data-preset="balanced">Balanced</button>
-            <button type="button" class="preset-btn ultra-btn" data-preset="ultra">Max AI-Hide</button>
+            <button type="button" class="preset-btn ultra-btn" data-preset="ultra">Strong</button>
             <button type="button" class="preset-btn" data-preset="custom">Custom</button>
-            <button type="button" class="preset-btn random-btn" id="randomBtn" title="Randomize Sliders">🎲</button>
+            <button type="button" class="preset-btn random-btn" id="randomBtn" title="Randomize Sliders">Randomize</button>
           </div>
         </div>
 
+        <div id="quick"></div>
+        {% include "editing.html" %}
+        <section id="adjust" aria-label="All video tools">
+          <div class="tools"><strong>Tools</strong><button type="button" id="resetPage">Reset texture</button></div>
+          <div id="looks" role="group" aria-label="Tool groups">
+            <button type="button" data-page="texture" aria-controls="texture" aria-pressed="true" class="single-only">Texture</button>
+            <button type="button" data-page="color" aria-controls="color" aria-pressed="false" class="single-only">Color</button>
+            <button type="button" data-page="motion" aria-controls="motion" aria-pressed="false" class="single-only">Motion</button>
+            <button type="button" data-page="frame" aria-controls="frame" aria-pressed="false">Frame</button>
+            <button type="button" data-page="trim" aria-controls="trim" aria-pressed="false" class="single-only">Trim & speed</button>
+            <button type="button" data-page="sound" aria-controls="sound" aria-pressed="false">Audio</button>
+            <button type="button" data-page="quality" aria-controls="quality" aria-pressed="false">Quality</button>
+            <button type="button" data-page="fileOptions" aria-controls="fileOptions" aria-pressed="false">File</button>
+            <button type="button" data-page="deviceInfo" aria-controls="deviceInfo" aria-pressed="false">Device</button>
+            <button type="button" data-page="place" aria-controls="place" aria-pressed="false">GPS & time</button>
+            <button type="button" data-page="donorTools" aria-controls="donorTools" aria-pressed="false">Donor MOV</button>
+            <button type="button" data-page="delivery" aria-controls="delivery" aria-pressed="false">Telegram</button>
+          </div>
+          <div id="texture" class="adjust-grid"></div>
+          <div id="color" class="adjust-grid" hidden></div>
+          <div id="motion" class="adjust-grid" hidden></div>
+          <div id="frame" class="adjust-grid" hidden></div>
+          <div id="trim" class="adjust-grid" hidden></div>
+          <div id="sound" class="adjust-grid" hidden></div>
+          <div id="quality" class="adjust-grid" hidden></div>
+          <div id="fileOptions" class="adjust-grid" hidden></div>
+          <div id="deviceInfo" class="stack" hidden></div>
+          <div id="place" class="stack" hidden></div>
+          <div id="donorTools" class="stack" hidden></div>
+          <div id="delivery" class="stack" hidden></div>
+          <small id="skipLook" hidden>Lossless copy skips effects and exports MP4. Disable it in File to apply adjustments.</small>
+        </section>
+        <details id="more" hidden><summary>Settings</summary>
         <!-- DONOR IPHONE .MOV (APPLE MEBX TIMED METADATA GRAFTING) -->
         <details class="donor-panel">
           <summary>
@@ -639,7 +735,7 @@
         </details>
 
         <!-- TELEGRAM AUTO-DELIVERY -->
-        <details class="tg-panel" {% if not tg_env_ready %}open{% endif %}>
+        <details class="tg-panel">
           <summary>
             <span>
               ✈️ Telegram Auto-Delivery
@@ -653,7 +749,7 @@
           <div class="section-body">
             <label class="toggle-row">
               <span>Auto-send each finished video as uncompressed file</span>
-              <input id="tg_send" name="tg_send" type="checkbox" {% if tg_env_ready %}checked{% endif %}>
+              <input id="tg_send" name="tg_send" type="checkbox">
             </label>
             <div class="mini-note">
               Sends via <code>sendDocument</code> (no re-compression, keeps .MOV, filename, GPS &amp; tags intact; max 50 MB/file).
@@ -1112,6 +1208,7 @@
           </div>
         </details>
 
+        </details>
         <button id="submitBtn" class="submit-btn batch-submit" type="submit">
           <span class="spinner" aria-hidden="true"></span>
           <span id="btnText">🎲 Generate 5 Unique Videos (2 Mirrored)</span>
@@ -1228,7 +1325,7 @@
         `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
     })();
 
-    let mode = "batch";
+    let mode = "single";
     let isProcessing = false;
     let selectedFiles = [];
     let blobUrls = [];
@@ -1257,19 +1354,20 @@
           btnText.textContent = `🎲 Generate ${c} Unique Video${c > 1 ? "s" : ""} (${m} Mirrored)`;
         }
       } else {
-        btnText.textContent = numClips > 1 ? `Export ${numClips} Videos` : "Export Single Video";
+        btnText.textContent = numClips > 1 ? `Export ${numClips} Videos` : "Export video";
       }
     }
 
     function renderFileQueue() {
+      editor.queue();
       const box = $("fileQueue");
       const list = $("fileQueueList");
       list.textContent = "";
 
       if (selectedFiles.length === 0) {
         box.classList.remove("visible");
-        $("uploadTitle").textContent = "Tap to choose 1 or more videos";
-        $("fileInfo").textContent = `Select multiple clips from Photos — Max ${MAX_MB} MB per clip`;
+        $("uploadTitle").textContent = "Drop videos here or browse";
+        $("fileInfo").textContent = `MP4, MOV and other video files · Up to ${MAX_MB} MB per clip`;
         updateSubmitLabel();
         return;
       }
@@ -1405,7 +1503,9 @@
       $("customNameWrap").classList.toggle("hidden", isBatch);
       submitBtn.classList.toggle("batch-submit", isBatch);
       document.body.classList.toggle("batch-mode", isBatch);
-      if (!isBatch) $("secPhysics").open = true;
+      openTools(isBatch ? "frame" : "texture");
+      updateReadouts();
+      
       updateSubmitLabel();
     }
 
@@ -1476,6 +1576,10 @@
 
     function updateFilenamePreview() {
       const custom = $("custom_filename").value.trim();
+      if(mode==="single" && $("lossless_copy").checked){
+        $("filenamePreview").textContent=custom ? "MP4 filename: "+custom.replace(/\.(mp4|mov)$/i,"")+".mp4" : "Automatic MP4 filename";
+        return;
+      }
       if (custom) {
         $("filenamePreview").textContent = `Custom filename: ${custom}`;
         return;
@@ -1494,6 +1598,10 @@
     }
 
     function updateReadouts() {
+      document.querySelectorAll('#adjust input[type=range]').forEach(el=>{
+        el.style.setProperty("--fill",100*(+el.value-el.min)/(el.max-el.min)+"%");
+      });
+      $("skipLook").hidden=mode==="batch" || !$("lossless_copy").checked;
       const sb = parseFloat($("shutter_blur").value);
       $("shutterVal").textContent = sb === 0 ? "Off" : sb.toFixed(2);
       const lc = parseFloat($("lens_curve").value);
@@ -1534,6 +1642,7 @@
       });
     }
 
+    let lastLook = "balanced";
     function applyPreset(name) {
       const phone = name === "phone12";
       if (phone) setMode("single");
@@ -1546,6 +1655,7 @@
         setActivePresetButton("custom");
         return;
       }
+      lastLook = phone ? "crisp" : name;
       Object.entries(cfg).forEach(([key, val]) => {
         const el = $(key);
         if (!el) return;
@@ -1755,7 +1865,10 @@
       updateTzPreview();
     }
     $("gps_jitter").addEventListener("change", () => syncLocationUI());
-    $("location_preset").addEventListener("change", () => syncLocationUI(true));
+    $("location_preset").addEventListener("change", () => {
+      syncLocationUI(true);
+      if($("location_preset").value==="custom") openTools("place");
+    });
     syncLocationUI(false);
 
     function syncTimeUI() {
@@ -1773,6 +1886,7 @@
     }
 
     function setLoading(loading, label) {
+      if (loading) editor.pause();
       isProcessing = loading;
       submitBtn.disabled = loading;
       submitBtn.classList.toggle("loading", loading);
@@ -1791,6 +1905,9 @@
       }
       const entries = [];
       const raw = new FormData(form);
+      for (const key of ["temporal_grain","native_mov","iphone_sideways","graft_donor","strip_x264_sei","clean_container"]) {
+        if (!$(key).checked) raw.set(key,"off");
+      }
       for (const [k, v] of raw.entries()) {
         if (k === "video" || k === "donor") continue;
         if (mode === "batch" && k === "lossless_copy") continue;
@@ -1959,6 +2076,7 @@
       if (data.preview_before && data.preview_after) {
         compareWrap = document.createElement("div");
         compareWrap.className = "compare-wrap";
+        addImageWipe(compareWrap, data.preview_before, data.preview_after);
         const addShot = (label, url) => {
           const fig = document.createElement("figure");
           const cap = document.createElement("figcaption");
@@ -2000,6 +2118,7 @@
       card.appendChild(top);
       card.appendChild(meta);
       card.appendChild(actions);
+      addQuality(card,s.quality);
       if (compareWrap) card.appendChild(compareWrap);
       container.appendChild(card);
     }
@@ -2329,11 +2448,102 @@
     });
     ["secVisual", "secEncoder"].forEach((id) => { if ($(id)) $(id).classList.add("single-only"); });
 
-    // Start on "Original HQ" so the highlighted preset matches the actual settings
-    applyPreset("crisp");
+    const groups = {
+      texture:{grain:"Grain",sharpen:"Sharpness",grain_style:"Grain style",vignette:"Vignette",temporal_grain:"Vary grain per frame"},
+      color:{brightness:"Brightness",contrast:"Contrast",saturation:"Saturation",split_tone:"Split tone",chroma_shift:"Chromatic aberration"},
+      motion:{shutter_blur:"Motion blur",drift_px:"Drift",rotate_deg:"Rotation",lens_curve:"Lens curve"},
+      frame:{output_res:"Resolution",target_fps:"Frame rate",crop_pct:"Crop",resample_pct:"Resample",hflip:"Mirror video"},
+      trim:{trim_start:"Trim start",trim_end:"Trim end",speed:"Playback speed"},
+      sound:{audio_pitch:"Pitch",audio_lowpass:"Low-pass filter",audio_tweak:"Adjust EQ and volume",ambient_noise:"Add room tone",remove_audio:"Remove all audio"},
+      quality:{bitrate_cap:"Bitrate profile",crf:"Quality (lower is sharper)",strip_x264_sei:"Remove encoder banner",clean_container:"Clean container metadata"},
+      fileOptions:{native_mov:"QuickTime MOV for iPhone",iphone_sideways:"Store rotation in metadata",lossless_copy:"Lossless stream copy to MP4"}
+    };
+    for(const [group,fields] of Object.entries(groups)){
+      for(const [id,title] of Object.entries(fields)){
+        const control=$(id).closest(".control, .toggle-row");
+        control.querySelector($(id).type==="checkbox"?"span":"label").textContent=title;
+        $(group).append(control);
+      }
+    }
+    $("grain_style").options[0].textContent="Soft sensor";
+    $("grain_style").options[1].textContent="Crisp film";
+    $("fileOptions").append($("customNameWrap"));
+    $("lossless_copy").closest("label").classList.add("single-only","wide");
+    for (const id of ["crop_pct","hflip","crf","strip_x264_sei","clean_container"]) {
+      $(id).closest(".control,.toggle-row").classList.add("single-only");
+    }
+    $("deviceInfo").append($("metaFields"));
+    $("deviceInfo").insertAdjacentHTML("beforeend",'<div class="mini-note" id="deviceNote"></div>');
+    $("place").append($("customLocFields"),$("jitterRow"),$("radiusRow"),$("gpsInfo"),
+      $("time_mode").closest(".field-grid"),$("customTimeWrap"),$("tzPreview"));
+    $("donorTools").append($("donorPill"),document.querySelector(".donor-panel .section-body"));
+    $("delivery").append(document.querySelector(".tg-panel .section-body"));
+    let activePage="texture";
+    function openTools(page){
+      activePage=page;
+      for(const tab of $("looks").children){
+        const selected=tab.dataset.page===page;
+        tab.setAttribute("aria-pressed",String(selected));
+        $(tab.dataset.page).hidden=!selected;
+        if(selected)$("resetPage").textContent="Reset "+tab.textContent.toLowerCase();
+      }
+      $("resetPage").hidden=!groups[page] || mode==="batch";
+    }
+    for(const button of $("looks").children) button.onclick=()=>openTools(button.dataset.page);
+    $("resetPage").onclick=()=>{
+      for(const id of Object.keys(groups[activePage])){
+        const el=$(id), value=PRESETS[lastLook][id] ?? el.defaultChecked;
+        if(el.type==="checkbox")el.checked=value;
+        else el.value=value;
+      }
+      updateReadouts();
+    };
+    form.addEventListener("invalid",e=>{
+      const panel=e.target.closest(".adjust-grid,.stack");
+      if(panel)openTools(panel.id);
+    },true);
+    for (const [id,label] of [["device_preset","Device"],["location_preset","Location"],["video_codec","Codec"]]) {
+      const field = document.createElement("div");
+      const caption = document.querySelector('label[for="'+id+'"]');
+      caption.textContent=label;
+      field.append(caption,$(id));
+      $("quick").append(field);
+    }
+    for (const opt of $("device_preset").options) {
+      opt.title=opt.textContent;
+      opt.textContent=opt.textContent.split(" (")[0];
+    }
+    function showDeviceInfo(){
+      $("deviceNote").textContent=$("device_preset").selectedOptions[0]?.title || "";
+    }
+    $("device_preset").addEventListener("change",showDeviceInfo);
+    $("location_preset").querySelector('[value="miami"]').textContent="Miami, Florida";
+    $("video_codec").options[0].textContent="Auto · {{ 'HEVC for iPhone' if hevc_available else 'H.264' }}";
+    function syncToolLink(){
+      const page=location.hash.slice(1);
+      const tab=Array.from($("looks").children).find(b=>b.dataset.page===page);
+      if(tab && tab.offsetWidth) openTools(page);
+    }
+    window.addEventListener("hashchange",syncToolLink);
+    const zone=document.querySelector(".upload-box");
+    zone.ondragover=e=>{e.preventDefault(); zone.classList.add("over")};
+    zone.ondragleave=()=>zone.classList.remove("over");
+    zone.ondrop=e=>{
+      e.preventDefault();zone.classList.remove("over");
+      if(isProcessing)return;
+      videoInput.files=e.dataTransfer.files;
+      videoInput.dispatchEvent(new Event("change"));
+    };
+    $("device_preset").addEventListener("change",()=>{if($("device_preset").value==="custom")openTools("deviceInfo")});
+    $("device_preset").value="iphone12promax";
+    $("location_preset").value="miami";
+    for (const id of ["device_preset","location_preset"]) $(id).dispatchEvent(new Event("change"));
+    applyPreset("balanced");
     setMode(mode);
+    syncToolLink();
     updateReadouts();
     updateSubmitLabel();
   </script>
+  <script src="/static/editing.js"></script>
 </body>
 </html>

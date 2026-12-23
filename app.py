@@ -59,7 +59,10 @@ from spoofer.telegram import (
     telegram_send_message,
 )
 
+from spoofer.studio_preview import install
+
 app = Flask(__name__)
+install(app)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024  # max per single upload request
 
 _secret_env = os.environ.get("SECRET_KEY", "").strip()
@@ -108,6 +111,28 @@ def logout():
     return redirect(url_for("login") if APP_PIN else url_for("index"))
 
 
+class UploadStorageError(Exception):
+    """Local storage could not accept an upload."""
+
+
+@app.errorhandler(UploadStorageError)
+def upload_storage_error(error):
+    message = "Could not save the upload. Check free disk space and folder permissions, then retry."
+    return jsonify(ok=False, error=message, message=message), 507
+
+
+def save_upload(upload, path, *, output_dir=None):
+    # Temporary directories can disappear between requests in a long-lived app.
+    try:
+        if output_dir:
+            os.makedirs(output_dir, exist_ok=True)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        upload.save(path)
+    except OSError as exc:
+        app.logger.exception("Failed to store upload")
+        raise UploadStorageError from exc
+
+
 @app.route("/donor/upload", methods=["POST"])
 @require_pin
 def donor_upload():
@@ -116,7 +141,7 @@ def donor_upload():
         return jsonify({"ok": False, "message": "No donor .MOV file selected."}), 400
 
     tmp_path = SAVED_DONOR_PATH + ".tmp"
-    f.save(tmp_path)
+    save_upload(f, tmp_path)
     info = probe_donor_mov(tmp_path)
     if not info["mebx_indices"]:
         if os.path.exists(tmp_path):
@@ -176,7 +201,7 @@ def index():
             ext = ".mp4"
 
         inp = os.path.join(UPLOAD, uid + ext)
-        f.save(inp)
+        save_upload(f, inp, output_dir=OUT)
 
         outp = ""
         tg_status = ""
@@ -267,13 +292,12 @@ def batch_start():
 
     batch_dir = os.path.join(BATCH_ROOT, batch_id)
     out_dir = os.path.join(batch_dir, "out")
-    os.makedirs(out_dir, exist_ok=True)
 
     ext = os.path.splitext(f.filename)[1].lower()
     if ext not in {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}:
         ext = ".mp4"
     inp = os.path.join(batch_dir, f"source{ext}")
-    f.save(inp)
+    save_upload(f, inp, output_dir=out_dir)
 
     video_info = probe_video(inp)
     base_form = request.form.to_dict()
@@ -344,7 +368,7 @@ def job_start():
     if ext not in {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}:
         ext = ".mp4"
     inp = os.path.join(UPLOAD, uuid.uuid4().hex + ext)
-    f.save(inp)
+    save_upload(f, inp)
 
     job_id = start_job("single", _single_job_worker, inp, request.form.to_dict())
     return jsonify({"job_id": job_id})

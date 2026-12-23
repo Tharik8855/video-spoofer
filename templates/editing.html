@@ -1,0 +1,41 @@
+<details id="editing" open>
+  <summary><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h3m4 0h11"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg> Editing</span><small id="effectCount">No edits</small></summary>
+  <div class="edit-body">
+    <div id="previewTop" class="edit-line">
+      <select id="sampleFile" aria-label="Clip to preview" hidden></select>
+      <select id="sampleAt" aria-label="Sample position">
+        <option value="0">Start</option><option value="50" selected>Middle</option><option value="100">End</option>
+      </select>
+      <button type="button" class="mint" id="sampleBtn">Live preview</button>
+    </div>
+    <div id="editStatus" role="status">Choose a clip to preview up to 3 seconds of Editing effects.</div>
+    <div id="previewBody" hidden>
+      <div class="wipe" id="liveWipe">
+        <video playsinline muted id="preOriginal"></video><video playsinline muted id="preEdited"></video>
+        <span>Original</span><span>Edited</span><i></i>
+        <input aria-label="Compare original and edited video" type="range" min="0" max="100" value="50">
+      </div>
+      <div class="edit-line">
+        <button type="button" id="playEdits">Play</button>
+        <input id="seekEdits" aria-label="Seek preview" type="range" min="0" max="1000" value="0">
+        <button type="button" id="hearEdits">Muted</button>
+      </div>
+      <div id="sceneReport"></div>
+    </div>
+    <div id="editNav"></div>
+    <div id="editSliders"></div>
+    <div id="editHint"></div>
+    <div class="edit-line" id="presetLine">
+      <select id="editLibrary" aria-label="Saved editing presets"><option value="">My presets</option></select>
+      <button type="button" id="editSave">Save preset</button>
+      <button type="button" id="editRemove" hidden>Delete</button>
+      <button type="button" id="editReset">Reset edits</button>
+    </div>
+    <div id="editSaveRow" class="edit-line" hidden>
+      <input type="text" id="editName" maxlength="48" placeholder="Name this editing preset" aria-label="Editing preset name">
+      <button type="button" id="editConfirm">Save</button>
+      <button type="button" id="editCancel">Cancel</button>
+    </div>
+    <div id="editMessage" role="status"></div>
+  </div>
+</details>
