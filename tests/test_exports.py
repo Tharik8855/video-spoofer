@@ -85,6 +85,38 @@ def test_batch_export_and_zip(client, sdr_clip):
     assert sorted(zipfile.ZipFile(io.BytesIO(zres.data)).namelist()) == sorted(names)
 
 
+def test_zip_all_mixes_single_and_batch(client, sdr_clip):
+    urls = []
+    for _ in range(2):  # same custom name twice: both must survive in the ZIP
+        res = _upload(client, "/job/start", sdr_clip, {**NEUTRAL_FORM, "custom_filename": "same"})
+        job = wait_for_job(client, res.get_json()["job_id"])
+        assert job["state"] == "done", job["error"]
+        urls.append(job["result"]["download_url"])
+    batch = _upload(client, "/batch/start", sdr_clip, {"batch_count": "1", "clean_container": "on"}).get_json()
+    start = client.post(f"/batch/{batch['batch_id']}/render/0/start")
+    job = wait_for_job(client, start.get_json()["job_id"])
+    assert job["state"] == "done", job["error"]
+    urls.append(job["result"]["download_url"])
+
+    gone = f"/job/{'0' * 32}/file"
+    start = client.post("/zip/start", json={"files": urls + [gone, "/../../etc/passwd"]})
+    job = wait_for_job(client, start.get_json()["job_id"])
+    assert job["state"] == "done", job["error"]
+    assert (job["result"]["count"], job["result"]["missing"]) == (3, 2)
+
+    archive = zipfile.ZipFile(io.BytesIO(client.get(job["result"]["download_url"]).data))
+    assert len(set(archive.namelist())) == 3
+    assert sorted(archive.read(n) for n in archive.namelist()) == sorted(client.get(u).data for u in urls)
+
+
+def test_zip_all_with_nothing_to_zip(client):
+    for body in ({}, {"files": []}, {"files": [1]}, []):
+        assert client.post("/zip/start", json=body).status_code == 400
+    start = client.post("/zip/start", json={"files": [f"/job/{'0' * 32}/file"]})
+    job = wait_for_job(client, start.get_json()["job_id"])
+    assert job["state"] == "error" and "expired" in job["error"]
+
+
 def test_old_single_route_still_works(client, sdr_clip):
     res = _upload(client, "/", sdr_clip, NEUTRAL_FORM)
     assert res.status_code == 200

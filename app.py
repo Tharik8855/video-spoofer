@@ -47,6 +47,7 @@ from spoofer.jobs import (
     _batch_job_worker,
     _job_get,
     _single_job_worker,
+    _zip_job_worker,
     cleanup_old_batches,
     render_batch_variant,
     start_job,
@@ -372,6 +373,20 @@ def job_start():
 
     job_id = start_job("single", _single_job_worker, inp, request.form.to_dict())
     return jsonify({"job_id": job_id})
+
+
+@app.route("/zip/start", methods=["POST"])
+@require_pin
+def zip_start():
+    """Pack the listed finished exports into one ZIP in the background; poll /job/<job_id>."""
+    body = request.get_json(silent=True)
+    files = body.get("files") if isinstance(body, dict) else None
+    if not isinstance(files, list) or not files or len(files) > 1000:
+        return jsonify({"error": "No finished videos to zip."}), 400
+    urls = list(dict.fromkeys(u for u in files if isinstance(u, str)))
+    if not urls:
+        return jsonify({"error": "No finished videos to zip."}), 400
+    return jsonify({"job_id": start_job("zip", _zip_job_worker, urls)})
 
 
 @app.route("/job/<job_id>", methods=["GET"])

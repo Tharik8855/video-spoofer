@@ -424,6 +424,23 @@
       font-size: 0.77rem;
     }
     .zip-btn.visible { display: inline-block; }
+    .zip-all-btn {
+      display: block;
+      width: 100%;
+      min-height: 52px;
+      padding: 14px;
+      border: 0;
+      border-radius: 11px;
+      background: #10b981;
+      color: #052e16;
+      font: inherit;
+      font-weight: 800;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    .zip-all-btn:disabled { opacity: 0.65; cursor: default; }
+    .zip-all-note { margin-top: 8px; font-size: 0.85rem; text-align: center; }
+    .zip-all-note:empty { display: none; }
     .variant-card {
       background: var(--panel);
       border: 1px solid var(--border);
@@ -1952,7 +1969,68 @@
       return { group, list, zipBtn };
     }
 
+    // One button after all results: every finished video in a single ZIP
+    let finishedUrls = [];
+
+    function addZipAllButton() {
+      if (!finishedUrls.length) return;
+      const urls = finishedUrls.slice();
+      const label = `📦 Download all as ZIP (${urls.length} video${urls.length === 1 ? "" : "s"})`;
+      let ready = null;
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "zip-all-btn";
+      btn.textContent = label;
+      const note = document.createElement("div");
+      note.className = "zip-all-note";
+      note.setAttribute("role", "status");
+
+      const save = () => {
+        const link = document.createElement("a");
+        link.href = ready.download_url;
+        link.download = ready.filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      };
+
+      btn.addEventListener("click", async () => {
+        // Reuse a ZIP made in the last 30 minutes (the server keeps it for an hour)
+        if (ready && Date.now() - ready.at < 30 * 60 * 1000) return save();
+        ready = null;
+        btn.disabled = true;
+        btn.textContent = "Making ZIP...";
+        note.textContent = "";
+        try {
+          const res = await fetch("/zip/start", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ files: urls }),
+          });
+          const body = await res.json().catch(() => ({}));
+          if (!res.ok || !body.job_id) throw new Error(body.error || `Could not make the ZIP (${res.status}).`);
+          const zip = await waitForJob(body.job_id, (pct) => { btn.textContent = `Making ZIP... ${pct}%`; });
+          ready = { ...zip, at: Date.now() };
+          btn.textContent = `⬇ Save ZIP (${zip.count} video${zip.count === 1 ? "" : "s"})`;
+          note.textContent = zip.missing
+            ? `${zip.missing} of ${urls.length} videos had expired on the server, so they are not in the ZIP.`
+            : "ZIP is ready. If the download didn't start, tap the button again.";
+          save();
+        } catch (err) {
+          btn.textContent = label;
+          note.textContent = err.message || "Could not make the ZIP.";
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      resultsArea.appendChild(btn);
+      resultsArea.appendChild(note);
+    }
+
     function appendVariantCard(container, labelPrefix, data) {
+      finishedUrls.push(data.download_url);
       const s = data.summary || {};
       const card = document.createElement("div");
       card.className = "variant-card";
@@ -2263,6 +2341,7 @@
 
       clearBlobUrls();
       resultsArea.textContent = "";
+      finishedUrls = [];
       resultsArea.classList.add("visible");
       setStatus("", "");
       setLoading(true, "Starting batch...");
@@ -2334,6 +2413,7 @@
         progressWrap.classList.remove("visible");
         progressBar.classList.remove("purple");
         setLoading(false);
+        addZipAllButton();
       }
     }
 
@@ -2342,6 +2422,7 @@
 
       clearBlobUrls();
       resultsArea.textContent = "";
+      finishedUrls = [];
       resultsArea.classList.add("visible");
       setStatus("", "");
       setLoading(true, "Working...");
@@ -2399,6 +2480,7 @@
         progressWrap.classList.remove("visible");
         progressBar.classList.remove("indeterminate");
         setLoading(false);
+        addZipAllButton();
       }
     }
 

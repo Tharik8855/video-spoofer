@@ -2,10 +2,12 @@
 
 import json
 import os
+import re
 import shutil
 import threading
 import time
 import uuid
+import zipfile
 from .config import (
     BATCH_ID_RE,
     BATCH_ROOT,
@@ -276,3 +278,61 @@ def _batch_job_worker(job_id: str, batch_id: str, idx: int) -> None:
         payload["preview_before"] = f"/job/{job_id}/preview/before"
         payload["preview_after"] = f"/job/{job_id}/preview/after"
     _job_set(job_id, state="done", progress=100, stage="Done", result=payload)
+
+
+_EXPORT_URL_RE = re.compile(r"^/(?:job/([0-9a-f]{32})/file|batch/([0-9a-f]{32})/file/(\d{1,3}))$")
+
+
+def find_export(url: str) -> tuple[str, str] | None:
+    """Turn a finished export's download URL into (path on disk, filename), or None if it is gone."""
+    match = _EXPORT_URL_RE.match(url) if isinstance(url, str) else None
+    if not match:
+        return None
+    job_id, batch_id, idx = match.groups()
+    if job_id:
+        job = _job_get(job_id) or {}
+        path, name = job.get("file_path", ""), job.get("file_name", "")
+    else:
+        try:
+            with open(os.path.join(BATCH_ROOT, batch_id, "manifest.json"), encoding="utf-8") as mf:
+                item = json.load(mf).get("rendered", {}).get(str(int(idx))) or {}
+        except (OSError, ValueError):
+            return None
+        path, name = item.get("disk_path", ""), item.get("filename", "")
+    return (path, name or os.path.basename(path)) if os.path.isfile(path) else None
+
+
+def _zip_job_worker(job_id: str, urls: list[str]) -> None:
+    """Pack finished exports into one ZIP, unchanged (stored, not re-compressed)."""
+    zip_path = os.path.join(JOB_ROOT, job_id, "all_exports.zip")
+    used: set[str] = set()
+    _job_set(job_id, stage="Zipping")
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as zf:
+        for pos, url in enumerate(urls, 1):
+            found = find_export(url)
+            if found:
+                path, name = found
+                root, ext = os.path.splitext(name)
+                n = 2
+                while name.lower() in used:
+                    name = f"{root}_{n}{ext}"
+                    n += 1
+                used.add(name.lower())
+                zf.write(path, arcname=name)
+            _job_set(job_id, progress=int(pos * 99 / len(urls)))
+
+    if not used:
+        os.remove(zip_path)
+        _job_set(job_id, state="error", error="These videos have expired on the server. Please export them again.")
+        return
+    zip_name = f"CameraRoll_{len(used)}clips_{time.strftime('%H%M', time.gmtime())}.zip"
+    _job_set(
+        job_id, state="done", progress=100, stage="Done",
+        result={
+            "filename": zip_name,
+            "download_url": f"/job/{job_id}/file",
+            "count": len(used),
+            "missing": len(urls) - len(used),
+        },
+        file_path=zip_path, file_name=zip_name, file_mime="application/zip",
+    )
