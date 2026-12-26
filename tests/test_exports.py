@@ -28,7 +28,7 @@ def _save(client, url, dest):
 def test_page_loads(client):
     res = client.get("/")
     assert res.status_code == 200
-    assert b"Video Spoofer" in res.data
+    assert b"Spoof Contents" in res.data
 
 
 def test_single_export_keeps_audio_and_makes_preview(client, sdr_clip, tmp_path):

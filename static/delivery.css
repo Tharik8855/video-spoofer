@@ -1,0 +1,26 @@
+#deliveryBox{margin:14px 0 0;background:#161c20;border:1px solid #37413f;border-radius:12px}
+#deliveryBox summary{color:#def5ec;padding:12px;font-size:14px;cursor:pointer}
+#deliveryBox small{color:#9cf4cc;font-weight:500;margin-left:6px}
+#deliveryBox .delivery-body{padding:0 12px 12px}
+#deliveryBox .delivery-row{display:flex;gap:6px;flex-wrap:wrap}
+#deliveryBox :is(button,input[type=text],select){border:1px solid #414a50;border-radius:8px;font:inherit;font-size:13px;color:#e3e9ee;background:#20282e;padding:9px;min-width:0;width:auto}
+#deliveryBox select{flex:1 1 125px}
+#deliveryBox button{cursor:pointer}
+#deliveryBox button:hover{border-color:#9cf4cc}
+#deliveryBox button:disabled{opacity:.55}
+#deliveryBox :is(#getZip,#sendDrive){color:#9cf4cc;border-color:#528974;background:#203832}
+#deliveryBox label{display:flex;gap:8px;align-items:center;margin:10px 0;font-size:13px}
+#deliveryBox :is(p,#deliveryNote,a){font-size:12px;line-height:1.55;overflow-wrap:anywhere;color:#b9c9cf}
+#deliveryBox a{display:block;color:#9cf4cc}
+#deliveryBox details{padding:0 10px 10px;margin-bottom:8px}
+#deliveryBox details summary{padding:10px 0 0}
+#deliveryBox [hidden]{display:none!important}
+#deliveryBox progress{width:100%;accent-color:#9cf4cc}
+#deliveryBox input[type=text]{max-width:100%;margin-bottom:5px}
+#deliveryBox input[type=checkbox]{accent-color:#9cf4cc}
+#finishedZip{margin:18px 0 8px;text-align:center}
+#finishedZip[hidden]{display:none}
+#downloadFinished{width:100%;padding:15px 18px;border:0;border-radius:12px;background:#9cf4cc;color:#10271e;font:inherit;font-weight:700;cursor:pointer}
+#downloadFinished:hover{background:#bafbdd}
+#downloadFinished:disabled{opacity:.6;cursor:wait}
+#finishedNote{margin-top:8px;font-size:13px;color:#b8c8c0}

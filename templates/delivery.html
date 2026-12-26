@@ -1,0 +1,38 @@
+<details id="deliveryBox">
+  <summary>ZIP &amp; Google Drive <small id="archiveCount"></small></summary>
+  <div class="delivery-body">
+    {% if config.LOCAL_STUDIO %}<small>Completed videos stay available throughout this session. Save your ZIP before restarting Studio.</small>{% endif %}
+    <div class="delivery-row">
+      <select id="scopeZip" aria-label="Exports to package">
+        <option value="all">All available exports</option>
+        <option value="latest">Last run</option>
+      </select>
+      <button type="button" id="refreshZip">Refresh</button>
+      <button type="button" id="getZip">Download ZIP</button>
+    </div>
+    <details>
+      <summary>Google Drive</summary>
+      <p>Choose a synced Google Drive folder on this computer, or connect Google Drive directly.</p>
+      <div class="delivery-row">
+        <button type="button" id="syncFolder">Choose synced folder</button>
+        <button type="button" id="driveConnect">Connect Drive</button>
+        <button type="button" id="driveDisconnect" hidden>Disconnect</button>
+      </div>
+      <div id="oauthSetup" hidden>
+        <p>Use a Google web client with Drive API enabled and this authorized JavaScript origin <code id="driveOrigin"></code>. Enter only the public client ID.</p>
+        <input type="text" id="driveClient" aria-label="Google web client ID" placeholder="….apps.googleusercontent.com" value="{{ config.get('DRIVE_CLIENT_ID','') }}">
+        <button type="button" id="signDrive">Sign in with Google</button>
+      </div>
+      <div id="driveDestination" hidden>
+        <p id="driveAccount"></p>
+        <label id="driveFolderLabel">Drive folder name <input type="text" id="driveFolder" maxlength="100" value="Video Studio Exports"></label>
+        <label><input type="checkbox" id="autoDrive"> Send each finished run to this destination</label>
+        <label><input type="checkbox" id="driveAsZip" checked> Send as one ZIP instead of separate videos</label>
+        <button type="button" id="sendDrive">Send selected exports</button>
+      </div>
+    </details>
+    <progress id="deliveryProgress" hidden max="100"></progress>
+    <div id="deliveryNote" role="status"></div>
+    <div id="deliveryLinks"></div>
+  </div>
+</details>

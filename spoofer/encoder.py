@@ -282,7 +282,7 @@ def generate_batch_configs(base_form: dict, count: int, mirrored_count: int, int
     base_device = base_form.get("device_preset", "iphone16pro")
     native_mov = base_form.get("native_mov", "on") == "on"
     iphone_sideways = base_form.get("iphone_sideways", "on") == "on"
-    graft_donor = base_form.get("graft_donor", "on") == "on"
+    graft_donor = base_form.get("graft_donor", "off") == "on"
     video_codec = base_form.get("video_codec", "auto")
     output_res = base_form.get("output_res", "keep")
     bitrate_cap = base_form.get("bitrate_cap", "crf_unlim")
@@ -587,7 +587,7 @@ def build_ffmpeg_command(
     strip_x264_sei = form.get("strip_x264_sei", "on") == "on"
     native_mov = form.get("native_mov", "on") == "on"
     iphone_sideways = form.get("iphone_sideways", "on") == "on"
-    graft_donor = form.get("graft_donor", "on") == "on"
+    graft_donor = form.get("graft_donor", "off") == "on"
     req_codec = (form.get("video_codec") or "auto").lower()
     use_hevc = (req_codec == "hevc" or (req_codec == "auto" and is_apple)) and has_hevc_encoder()
     crf = parse_int(form.get("crf"), 16, 12, 28)

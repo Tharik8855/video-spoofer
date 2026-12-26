@@ -3,11 +3,11 @@
 import json
 import os
 import re
+import zipfile
 import shutil
 import threading
 import time
 import uuid
-import zipfile
 from .config import (
     BATCH_ID_RE,
     BATCH_ROOT,
@@ -26,6 +26,9 @@ from .media import make_before_after, probe_video
 from .studio_preview import quality_summary
 from .telegram import format_tg_caption, resolve_telegram_creds, telegram_send_document
 
+LOCAL_SESSION = False
+SESSION_START = time.time()
+
 
 def cleanup_old_batches(keep_id: str | None = None) -> None:
     if not os.path.isdir(BATCH_ROOT):
@@ -39,6 +42,8 @@ def cleanup_old_batches(keep_id: str | None = None) -> None:
         try:
             mtime = os.path.getmtime(full)
         except OSError:
+            continue
+        if LOCAL_SESSION and mtime >= SESSION_START:
             continue
         if name != keep_id and (now - mtime) > BATCH_TTL_SECONDS:
             shutil.rmtree(full, ignore_errors=True)
@@ -77,7 +82,9 @@ def cleanup_old_jobs() -> None:
     with _JOBS_LOCK:
         expired = [
             jid for jid, j in _JOBS.items()
-            if j.get("state") in {"done", "error"} and now - j.get("created", now) > JOB_TTL_SECONDS
+            if j.get("state") in {"done", "error"}
+            and not (LOCAL_SESSION and j.get("state") == "done")
+            and now - j.get("created", now) > JOB_TTL_SECONDS
         ]
         for jid in expired:
             _JOBS.pop(jid, None)
@@ -86,6 +93,8 @@ def cleanup_old_jobs() -> None:
         for name in os.listdir(JOB_ROOT):
             path = os.path.join(JOB_ROOT, name)
             if os.path.isdir(path) and name not in active:
+                if LOCAL_SESSION and os.path.getmtime(path) >= SESSION_START:
+                    continue
                 if now - os.path.getmtime(path) > JOB_TTL_SECONDS or JOB_ID_RE.match(name):
                     shutil.rmtree(path, ignore_errors=True)
     except OSError:
@@ -130,7 +139,7 @@ def _single_job_worker(job_id: str, inp: str, form: dict) -> None:
     try:
         _job_set(job_id, stage="Analyzing")
         video_info = probe_video(inp)
-        donor_info = get_active_donor()
+        donor_info = get_active_donor() if form.get("graft_donor") == "on" else None
         ok, err_tail, ctx = run_ffmpeg_with_fallback(
             inp, job_dir, "export", form, video_info, donor_info, on_progress=_progress_cb(job_id)
         )
@@ -202,7 +211,7 @@ def render_batch_variant(batch_id: str, idx: int, on_progress=None, preview_dir:
     }
     variant_form = dict(variants[idx])
     uid = f"v{idx}_{uuid.uuid4().hex[:8]}"
-    donor_info = get_active_donor()
+    donor_info = get_active_donor() if variant_form.get("graft_donor") == "on" else None
 
     ok, err_tail, ctx = run_ffmpeg_with_fallback(
         inp, out_dir, uid, variant_form, manifest["video_info"], donor_info, on_progress=on_progress

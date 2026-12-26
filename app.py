@@ -46,8 +46,8 @@ from spoofer.encoder import generate_batch_configs, parse_int, run_ffmpeg_with_f
 from spoofer.jobs import (
     _batch_job_worker,
     _job_get,
-    _single_job_worker,
     _zip_job_worker,
+    _single_job_worker,
     cleanup_old_batches,
     render_batch_variant,
     start_job,
@@ -61,9 +61,12 @@ from spoofer.telegram import (
 )
 
 from spoofer.studio_preview import install
+from spoofer.archive import install as install_archive
 
 app = Flask(__name__)
 install(app)
+install_archive(app)
+app.config["DRIVE_CLIENT_ID"] = os.environ.get("GOOGLE_DRIVE_CLIENT_ID", "")
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024  # max per single upload request
 
 _secret_env = os.environ.get("SECRET_KEY", "").strip()
@@ -208,7 +211,7 @@ def index():
         tg_status = ""
         try:
             video_info = probe_video(inp)
-            donor_info = get_active_donor()
+            donor_info = get_active_donor() if request.form.get("graft_donor") == "on" else None
             ok, err_tail, ctx = run_ffmpeg_with_fallback(
                 inp, OUT, uid, request.form.to_dict(), video_info, donor_info
             )

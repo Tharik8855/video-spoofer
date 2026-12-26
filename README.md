@@ -1,6 +1,12 @@
-# Video Studio
+# Spoof Contents
 
 A small Flask web app that re-exports videos with your chosen quality, look and file settings. It can make one export or a batch of up to 10 different versions, shows progress while it works, and lets you compare a frame from the upload and the export side by side.
+
+## Donor tracks and downloads
+
+Donor tracks default to off, even when a donor file is saved. Use Tools → Donor MOV to opt in on this browser. Check the status above Export before starting a queue. Each queue keeps its starting settings. The result card reports how many donor tracks were used. Location metadata is controlled separately.
+
+Choose **Download everything in ZIP** below the results to save finished clips from that run in one download. Local Studio retains completed exports during the session. Save them before restarting. The optional Google Drive panel accepts a synced folder or a Google OAuth web client ID (GOOGLE_DRIVE_CLIENT_ID). Automatic Drive delivery starts disabled.
 
 ## Editing and previews
 

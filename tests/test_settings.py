@@ -97,3 +97,16 @@ def test_low_bitrate_on_4k_exports_1080p():
     # Uncapped quality keeps 4K
     _, ctx = build_ffmpeg_command("in.mp4", "/tmp", "x", {"bitrate_cap": "crf_unlim"}, dict(video_4k))
     assert "res_note" not in ctx["summary"]
+
+
+def test_saved_donor_needs_explicit_opt_in():
+    donor = dict(exists=True, path="saved.mov", mebx_indices=[2, 3], duration=10)
+    for value in (None, "off", "on"):
+        form = dict(device_preset="iphone12promax", native_mov="on", video_codec="h264")
+        if value is not None:
+            form["graft_donor"] = value
+        variants = generate_batch_configs(form, 2, 0, "balanced")
+        for settings in [form, *variants]:
+            cmd, ctx = build_ffmpeg_command("in.mp4", ".", "test", settings, dict(VIDEO), donor)
+            assert ("saved.mov" in cmd) == (value == "on")
+            assert ctx["summary"]["donor_tracks"] == (2 if value == "on" else 0)

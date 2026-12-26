@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Video Spoofer</title>
+  <title>Spoof Contents</title>
   <style>
     :root {
       --bg: #0b0f17;
@@ -424,23 +424,6 @@
       font-size: 0.77rem;
     }
     .zip-btn.visible { display: inline-block; }
-    .zip-all-btn {
-      display: block;
-      width: 100%;
-      min-height: 52px;
-      padding: 14px;
-      border: 0;
-      border-radius: 11px;
-      background: #10b981;
-      color: #052e16;
-      font: inherit;
-      font-weight: 800;
-      font-size: 1rem;
-      cursor: pointer;
-    }
-    .zip-all-btn:disabled { opacity: 0.65; cursor: default; }
-    .zip-all-note { margin-top: 8px; font-size: 0.85rem; text-align: center; }
-    .zip-all-note:empty { display: none; }
     .variant-card {
       background: var(--panel);
       border: 1px solid var(--border);
@@ -585,13 +568,14 @@
     #singlePresetBar>.physics-panel{display:none}
   </style>
   <link rel="stylesheet" href="/static/editing.css">
+  <link rel="stylesheet" href="/static/delivery.css">
 </head>
 <body>
   <div class="wrap">
     <div class="topbar">
       <div>
-        <h1><svg width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#9cf4cc"/><path d="M9 10v12M13 8v16l12-8z" fill="#10251e" stroke="#10251e" stroke-width="2" stroke-linejoin="round"/></svg>Video Studio</h1>
-        <p class="subtitle">Video Spoofer &nbsp; / &nbsp; Local workspace</p>
+        <h1><svg width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#9cf4cc"/><path d="M9 10v12M13 8v16l12-8z" fill="#10251e" stroke="#10251e" stroke-width="2" stroke-linejoin="round"/></svg>Spoof Contents</h1>
+        <p class="subtitle">Video Studio &nbsp; / &nbsp; Workspace</p>
       </div>
       {% if pin_enabled %}
       <a class="lock-btn" href="/logout">🔒 Lock</a>
@@ -733,7 +717,7 @@
           <div class="section-body">
             <label class="toggle-row">
               <span>Graft genuine Apple <code>Core Media Metadata</code> tracks into .MOV</span>
-              <input id="graft_donor" name="graft_donor" type="checkbox" checked>
+              <input id="graft_donor" name="graft_donor" type="checkbox" autocomplete="off">
             </label>
             <div class="mini-note">
               Copies real live iPhone camera tracks (face-detection, maker note, segment ID, UUID) trimmed to your clip length. Record a fresh 20–30s clip in iPhone Camera app (with a person/face visible for face-track data) and upload it once below—or commit it to your GitHub repo as <code>donor.mov</code> for permanent use.
@@ -746,7 +730,7 @@
               <button type="button" class="donor-clear-btn" id="donorClearBtn">Clear</button>
             </div>
             <div id="donorMsg" class="donor-msg{% if donor_ready %} ok{% endif %}">
-              {% if donor_ready %}Active donor ({{ donor_source }}): {{ donor_tracks }} Apple mebx tracks, {{ donor_duration }}s max length.{% endif %}
+              {% if donor_ready %}Saved donor ({{ donor_source }}): {{ donor_tracks }} Apple mebx tracks, {{ donor_duration }}s max length.{% endif %}
             </div>
           </div>
         </details>
@@ -1226,6 +1210,7 @@
         </details>
 
         </details>
+        <div id="donorStatus" role="status" style="margin:12px 0 8px;color:#9cf4cc;font-size:13px">Donor tracks off</div>
         <button id="submitBtn" class="submit-btn batch-submit" type="submit">
           <span class="spinner" aria-hidden="true"></span>
           <span id="btnText">🎲 Generate 5 Unique Videos (2 Mirrored)</span>
@@ -1241,7 +1226,13 @@
 
       <div id="statusBox" class="status" role="status" aria-live="polite"></div>
 
+      {% include "delivery.html" %}
       <div id="resultsArea" class="results-area"></div>
+      <form id="finishedZip" action="/exports/zip" method="post" target="zipResponse" hidden>
+        <button type="submit" id="downloadFinished">Download everything in ZIP</button>
+        <div id="finishedNote" role="status"></div>
+      </form>
+      <iframe name="zipResponse" id="zipResponse" hidden title="ZIP download"></iframe>
     </div>
   </div>
 
@@ -1360,6 +1351,7 @@
     }
 
     function updateSubmitLabel() {
+      showDonor();
       if (isProcessing) return;
       const numClips = selectedFiles.length;
       if (mode === "batch") {
@@ -1500,7 +1492,7 @@
           pill.className = "status-pill ready";
           pill.textContent = `${data.tracks} tracks (${data.duration}s)`;
           msgEl.className = "donor-msg ok";
-          msgEl.textContent = `Uploaded donor cleared. Using repo donor.mov (${data.tracks} tracks, ${data.duration}s).`;
+          msgEl.textContent = `Uploaded donor cleared. Available repo donor.mov (${data.tracks} tracks, ${data.duration}s).`;
         } else {
           pill.className = "status-pill off";
           pill.textContent = "Optional";
@@ -1659,6 +1651,44 @@
       });
     }
 
+    const donorToggle = $("graft_donor");
+    const donorKey = "spoofContents.donor.v1";
+    function restoreDonor(){
+      try { donorToggle.checked = localStorage.getItem(donorKey) === "on"; }
+      catch { donorToggle.checked = false; }
+      showDonor();
+    }
+    function rememberDonor(){
+      try { localStorage.setItem(donorKey, donorToggle.checked ? "on" : "off"); }
+      catch { /* Storage may be disabled in private browsing. */ }
+      showDonor();
+    }
+    function donorEligible(){
+      if (mode === "single" && $("lossless_copy").checked) return false;
+      const mixed = mode === "batch" && $("mix_devices").checked;
+      const device = $("device_preset").value;
+      const make = mode === "batch" && DEVICES[device] ? DEVICES[device].make : $("meta_make").value;
+      const apple = device !== "strip" && (make || "").trim().toLowerCase() === "apple";
+      const name = mode === "single" && selectedFiles.length === 1 ? $("custom_filename").value.trim() : "";
+      const mov = /\.mov$/i.test(name) || ($("native_mov").checked && !/\.mp4$/i.test(name));
+      return mov && (mixed || apple) && $("donorPill").classList.contains("ready");
+    }
+    function showDonor(){
+      const status = $("donorStatus");
+      const enabled = donorToggle.checked && donorEligible();
+      status.textContent = !donorToggle.checked ? "Donor tracks off" :
+        !$("donorPill").classList.contains("ready") ? "Donor tracks off · No donor available" :
+        !enabled ? "Donor tracks off · Requires an Apple MOV export" :
+        "Donor tracks on · Eligible Apple MOV exports only";
+      if (isProcessing) status.textContent += " · Locked for this queue";
+      status.style.color = enabled ? "#ffd28c" : "#9cf4cc";
+    }
+    donorToggle.addEventListener("change", rememberDonor);
+    form.addEventListener("input", showDonor);
+    form.addEventListener("change", showDonor);
+    window.addEventListener("pageshow", () => { if (!isProcessing) restoreDonor(); });
+    new MutationObserver(showDonor).observe($("donorPill"), {attributes:true,attributeFilter:["class"]});
+
     let lastLook = "balanced";
     function applyPreset(name) {
       const phone = name === "phone12";
@@ -1679,6 +1709,8 @@
         if (el.type === "checkbox") el.checked = val;
         else el.value = val;
       });
+      if (phone) rememberDonor();
+      showDonor();
       if (phone) {
         for (const id of ["device_preset", "location_preset", "native_mov"]) {
           $(id).dispatchEvent(new Event("change"));
@@ -1905,6 +1937,7 @@
     function setLoading(loading, label) {
       if (loading) editor.pause();
       isProcessing = loading;
+      showDonor();
       submitBtn.disabled = loading;
       submitBtn.classList.toggle("loading", loading);
       if (loading) btnText.textContent = label || "Working...";
@@ -1922,7 +1955,8 @@
       }
       const entries = [];
       const raw = new FormData(form);
-      for (const key of ["temporal_grain","native_mov","iphone_sideways","graft_donor","strip_x264_sei","clean_container"]) {
+      raw.set("graft_donor", donorToggle.checked && donorEligible() ? "on" : "off");
+      for (const key of ["temporal_grain","native_mov","iphone_sideways","strip_x264_sei","clean_container"]) {
         if (!$(key).checked) raw.set(key,"off");
       }
       for (const [k, v] of raw.entries()) {
@@ -1969,68 +2003,8 @@
       return { group, list, zipBtn };
     }
 
-    // One button after all results: every finished video in a single ZIP
-    let finishedUrls = [];
-
-    function addZipAllButton() {
-      if (!finishedUrls.length) return;
-      const urls = finishedUrls.slice();
-      const label = `📦 Download all as ZIP (${urls.length} video${urls.length === 1 ? "" : "s"})`;
-      let ready = null;
-
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "zip-all-btn";
-      btn.textContent = label;
-      const note = document.createElement("div");
-      note.className = "zip-all-note";
-      note.setAttribute("role", "status");
-
-      const save = () => {
-        const link = document.createElement("a");
-        link.href = ready.download_url;
-        link.download = ready.filename;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-      };
-
-      btn.addEventListener("click", async () => {
-        // Reuse a ZIP made in the last 30 minutes (the server keeps it for an hour)
-        if (ready && Date.now() - ready.at < 30 * 60 * 1000) return save();
-        ready = null;
-        btn.disabled = true;
-        btn.textContent = "Making ZIP...";
-        note.textContent = "";
-        try {
-          const res = await fetch("/zip/start", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ files: urls }),
-          });
-          const body = await res.json().catch(() => ({}));
-          if (!res.ok || !body.job_id) throw new Error(body.error || `Could not make the ZIP (${res.status}).`);
-          const zip = await waitForJob(body.job_id, (pct) => { btn.textContent = `Making ZIP... ${pct}%`; });
-          ready = { ...zip, at: Date.now() };
-          btn.textContent = `⬇ Save ZIP (${zip.count} video${zip.count === 1 ? "" : "s"})`;
-          note.textContent = zip.missing
-            ? `${zip.missing} of ${urls.length} videos had expired on the server, so they are not in the ZIP.`
-            : "ZIP is ready. If the download didn't start, tap the button again.";
-          save();
-        } catch (err) {
-          btn.textContent = label;
-          note.textContent = err.message || "Could not make the ZIP.";
-        } finally {
-          btn.disabled = false;
-        }
-      });
-
-      resultsArea.appendChild(btn);
-      resultsArea.appendChild(note);
-    }
-
     function appendVariantCard(container, labelPrefix, data) {
-      finishedUrls.push(data.download_url);
+      delivery.record(data);
       const s = data.summary || {};
       const card = document.createElement("div");
       card.className = "variant-card";
@@ -2062,10 +2036,10 @@
       }
       badges.appendChild(audit);
 
-      if (s.donor_tracks && s.donor_tracks > 0) {
+      if (Number.isInteger(s.donor_tracks)) {
         const donorBadge = document.createElement("span");
         donorBadge.className = "badge donor-ok";
-        donorBadge.textContent = `+${s.donor_tracks} mebx`;
+        donorBadge.textContent = s.donor_tracks ? `${s.donor_tracks} donor tracks` : "No donor tracks";
         badges.appendChild(donorBadge);
       }
 
@@ -2341,7 +2315,6 @@
 
       clearBlobUrls();
       resultsArea.textContent = "";
-      finishedUrls = [];
       resultsArea.classList.add("visible");
       setStatus("", "");
       setLoading(true, "Starting batch...");
@@ -2412,8 +2385,8 @@
       } finally {
         progressWrap.classList.remove("visible");
         progressBar.classList.remove("purple");
+        await delivery.finish();
         setLoading(false);
-        addZipAllButton();
       }
     }
 
@@ -2422,7 +2395,6 @@
 
       clearBlobUrls();
       resultsArea.textContent = "";
-      finishedUrls = [];
       resultsArea.classList.add("visible");
       setStatus("", "");
       setLoading(true, "Working...");
@@ -2479,8 +2451,8 @@
       } finally {
         progressWrap.classList.remove("visible");
         progressBar.classList.remove("indeterminate");
+        await delivery.finish();
         setLoading(false);
-        addZipAllButton();
       }
     }
 
@@ -2509,6 +2481,8 @@
         }
       }
 
+      if (delivery.isBusy()) return setStatus("error","Wait for the current transfer to finish.");
+      delivery.begin();
       const filesSnapshot = selectedFiles.slice();
       if (mode === "batch") {
         runBatchQueue(filesSnapshot);
@@ -2620,6 +2594,7 @@
     $("device_preset").value="iphone12promax";
     $("location_preset").value="miami";
     for (const id of ["device_preset","location_preset"]) $(id).dispatchEvent(new Event("change"));
+    restoreDonor();
     applyPreset("balanced");
     setMode(mode);
     syncToolLink();
@@ -2627,5 +2602,6 @@
     updateSubmitLabel();
   </script>
   <script src="/static/editing.js"></script>
+  <script src="/static/delivery.js"></script>
 </body>
 </html>
