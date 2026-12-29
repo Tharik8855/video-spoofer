@@ -184,7 +184,7 @@ def resolve_location(form: dict) -> tuple[str, float | None, float | None, float
 def generate_batch_configs(base_form: dict, count: int, mirrored_count: int, intensity: str) -> list[dict]:
     """Build `count` unique AI-hiding variant configs keeping a cohesive visual theme."""
     count = max(1, min(10, count))
-    mirrored_count = max(0, min(count, mirrored_count))
+    mirrored_count = count if base_form.get("hflip") == "on" else max(0, min(count, mirrored_count))
 
     mirror_flags = [True] * mirrored_count + [False] * (count - mirrored_count)
     random.shuffle(mirror_flags)
@@ -403,6 +403,9 @@ def generate_batch_configs(base_form: dict, count: int, mirrored_count: int, int
             "clean_container": "on",
             "crf": str(random.randint(*p["crf"])),
         }
+        # Never replace an explicitly selected visual adjustment in batch.
+        cfg.update({k: base_form[k] for k in editing.VISUAL_FIELDS if k in base_form})
+        cfg["grain"] = str(parse_int(cfg.get("grain"), 0, 0, 20))
         cfg.update({k: v for k, v in base_form.items() if k.startswith("edit_")})
         variants.append(cfg)
 
@@ -419,7 +422,8 @@ def build_ffmpeg_command(
 ) -> tuple[list[str], dict]:
     """Build FFmpeg command + execution metadata dict."""
     # --- FAST PATH: 100% Lossless Stream Copy (Zero quality drop, strips all metadata & AI/C2PA tags) ---
-    if form.get("lossless_copy") == "on":
+    lossless_requested = form.get("lossless_copy") == "on"
+    if lossless_requested and not editing.visual_requested(form):
         remove_audio = form.get("remove_audio") == "on"
         keep_audio = (not remove_audio) and video_info.get("has_audio", False)
         vcodec = (video_info.get("video_codec") or "").lower()
@@ -510,13 +514,13 @@ def build_ffmpeg_command(
     temporal_grain = form.get("temporal_grain", "on") == "on"
     crop_pct = parse_float(form.get("crop_pct"), 0.0, 0.0, 6.0)
     bright = parse_float(form.get("brightness"), 0.0, -0.10, 0.10)
-    contrast = parse_float(form.get("contrast"), 1.0, 0.90, 1.15)
-    saturation = parse_float(form.get("saturation"), 1.0, 0.90, 1.20)
+    contrast = parse_float(form.get("contrast"), 1.0, 0.50, 1.50)
+    saturation = parse_float(form.get("saturation"), 1.0, 0.0, 2.0)
     sharpen = parse_float(form.get("sharpen"), 0.0, -1.0, 1.5)
     vignette = parse_float(form.get("vignette"), 0.0, 0.0, 0.45)
     hflip = form.get("hflip") == "on"
 
-    shutter_blur = parse_float(form.get("shutter_blur"), 0.0, 0.0, 0.45)
+    shutter_blur = parse_float(form.get("shutter_blur"), 0.0, 0.0, 1.0)
     chroma_shift = parse_int(form.get("chroma_shift"), 0, 0, 2)
     ca_sign = -1 if str(form.get("_ca_sign", "1")) == "-1" else 1
     lens_curve = parse_float(form.get("lens_curve"), 0.0, 0.0, 0.04)
@@ -542,7 +546,7 @@ def build_ffmpeg_command(
         low_bitrate_downscaled = True
 
     rotate_deg = parse_float(form.get("rotate_deg"), 0.0, -2.5, 2.5)
-    drift_px = parse_int(form.get("drift_px"), 0, 0, 5)
+    drift_px = parse_int(form.get("drift_px"), 0, 0, 24)
     drift_fx = parse_float(form.get("_drift_fx"), 1.7, 0.8, 3.0)
     drift_fy = parse_float(form.get("_drift_fy"), 1.3, 0.8, 3.0)
     drift_phase_x = parse_float(form.get("_drift_px"), 0.0, 0.0, 6.28)
@@ -736,7 +740,7 @@ def build_ffmpeg_command(
         rh = round(split_tone * 0.9, 3)
         bh = round(-split_tone * 0.45, 3)
         vf_parts.append(
-            f"colorbalance=rs={rs:.3f}:bs={bs:.3f}:rh={rh:.3f}:bh={bh:.3f}:pl=1"
+            f"colorbalance=rs={rs:.3f}:bs={bs:.3f}:rh={rh:.3f}:bh={bh:.3f}:pl=0"
         )
 
     if chroma_shift > 0:
@@ -765,18 +769,12 @@ def build_ffmpeg_command(
         vf_parts.append("setsar=1")
 
     # 7. Crisp native-resolution CMOS sensor grain on top
-    if grain > 0:
-        base_flag = "a" if grain_style == "cmos" else "u"
-        flags = f"t+{base_flag}" if temporal_grain else base_flag
-        vf_parts.append(f"noise=alls={grain}:allf={flags}")
+    vf_parts.extend(editing.sensor_grain(grain, grain_style, temporal_grain))
 
     if speed != 1.0:
         vf_parts.append(f"setpts={round(1.0 / speed, 6)}*PTS")
 
-    if editing.enabled(form, "smooth"):
-        vf_parts.append(f"format=yuv420p,framerate=fps={target_fps or 30}:scene=8.2")
-    elif target_fps:
-        vf_parts.append(f"fps={target_fps}")
+    vf_parts.extend(editing.motion_filters(form, target_fps, video_info.get("frame_rate")))
     vf_parts.extend(editing.grain_filters(form, target_w, target_h))
 
     # Authentic iPhone sideways storage: transpose=2 (90 deg CCW -> 1920x1080) + tkhd 90 deg CW rotation flag
@@ -1153,13 +1151,16 @@ def build_ffmpeg_command(
         "geometry": f"Crop {crop_pct:.1f}% / Rot {rotate_deg:+.1f}° / Drift {drift_px}px",
         "physics": physics_desc,
         "resample": f"{resample_pct}% → {res_desc}",
-        "grain": f"{grain} ({style_lbl}) / Vig {vignette:.2f}",
-        "fps_speed": f"{speed:.3f}x / {fps_key if fps_key != 'orig' else ('30' if editing.enabled(form, 'smooth') else 'Orig')} fps (GOP {gop})",
+        "grain": f"{grain} ({style_lbl}) + film {int(editing.number(form, 'film', 0, 40))} / Vig {vignette:.2f}",
+        "visual": f"Brightness {bright:+.3f} / Contrast {contrast:.2f} / Saturation {saturation:.2f} / Blur {shutter_blur:.2f} / Smooth {'On' if editing.enabled(form, 'smooth') else 'Off'}",
+        "fps_speed": f"{speed:.3f}x / {fps_key if fps_key != 'orig' else 'Orig'} fps (GOP {gop})",
         "audio": audio_desc,
         "container": " • ".join(container_flags),
         "crf": crf,
         "donor_tracks": len(donor_mebx),
     }
+    if lossless_requested:
+        summary["render_note"] = "Visual adjustments require re-encoding; lossless copy was not used."
     if hdr_src:
         summary["hdr_note"] = f"HDR ({hdr_src}) → normal colours"
     if low_bitrate_downscaled:
@@ -1266,3 +1267,4 @@ def run_ffmpeg_with_fallback(
     ctx["out_size"] = out_size
     ctx["summary"]["size_mb"] = round(out_size / (1024 * 1024), 2)
     return True, "", ctx
+

@@ -611,12 +611,10 @@
 
         <!-- BATCH RANDOMIZE PANEL -->
         <div id="batchPanel" class="batch-box">
-          <div class="batch-title">Auto-Generate Unique iPhone-Grade Videos</div>
-          <div class="batch-desc">
-            QuickTime <code>.MOV</code> (`qt  `, timescale <code>600</code>, sideways <code>1920×1080</code> + <code>-90°</code> flag, <code>48 kHz/192k</code> audio, lens/UUID tags, post-export metadata check, optional Apple <code>mebx</code> tracks) + randomized anti-AI camera physics.
-          </div>
+          <div class="batch-title">Batch export</div>
+          <div class="batch-desc">Apply your selected visual adjustments to each export. Choose how many copies and mirrored versions you want.</div>
 
-          <label class="small-lbl">Unique videos per source clip</label>
+          <label class="small-lbl">Exports per source clip</label>
           <div class="pill-row" id="countPills">
             <button type="button" class="pill-btn" data-count="3">3</button>
             <button type="button" class="pill-btn active" data-count="5">5</button>
@@ -636,12 +634,12 @@
           </div>
 
           <div class="control">
-            <label class="small-lbl" for="batch_intensity">AI-Hide Strength (Camera Physics + Grain)</label>
+            <label class="small-lbl" for="batch_intensity">Automatic trim, audio &amp; encoding preset</label>
             <select id="batch_intensity" name="batch_intensity">
-              <option value="crisp" selected>✨ Lightest Changes (no grain/blur, keeps resolution &amp; fps; small speed, trim &amp; audio changes, CRF 13–14 — recommended)</option>
-              <option value="stealth">Stealth (Sharp — Grain 3–6, 95–100% scale, CRF 15–16)</option>
-              <option value="balanced">Balanced AI-Hide (Grain 5–8, mild shutter/CA, CRF 15–17)</option>
-              <option value="max">Max Anti-AI (Stronger grain 9–13 + optics for tough detectors)</option>
+              <option value="crisp" selected>Original quality</option>
+              <option value="stealth">Light</option>
+              <option value="balanced">Balanced</option>
+              <option value="max">Strong</option>
             </select>
           </div>
 
@@ -650,7 +648,7 @@
             <input id="mix_devices" name="mix_devices" type="checkbox">
           </label>
 
-          <p class="batch-auto-note">Batch picks grain, colour, geometry, speed, audio changes and quality (CRF) for each version automatically, so those sliders are hidden here. Switch to Single to set them yourself.</p>
+          <p class="batch-auto-note">Texture, Color, Motion and Frame controls apply to every export. Mirror video flips all copies; otherwise Mirrored Included controls how many are flipped. The automatic preset only sets remaining trim, audio and encoding options.</p>
         </div>
 
         <!-- SINGLE MODE PRESET BAR -->
@@ -676,9 +674,9 @@
         <section id="adjust" aria-label="All video tools">
           <div class="tools"><strong>Tools</strong><button type="button" id="resetPage">Reset texture</button></div>
           <div id="looks" role="group" aria-label="Tool groups">
-            <button type="button" data-page="texture" aria-controls="texture" aria-pressed="true" class="single-only">Texture</button>
-            <button type="button" data-page="color" aria-controls="color" aria-pressed="false" class="single-only">Color</button>
-            <button type="button" data-page="motion" aria-controls="motion" aria-pressed="false" class="single-only">Motion</button>
+            <button type="button" data-page="texture" aria-controls="texture" aria-pressed="true">Texture</button>
+            <button type="button" data-page="color" aria-controls="color" aria-pressed="false">Color</button>
+            <button type="button" data-page="motion" aria-controls="motion" aria-pressed="false">Motion</button>
             <button type="button" data-page="frame" aria-controls="frame" aria-pressed="false">Frame</button>
             <button type="button" data-page="trim" aria-controls="trim" aria-pressed="false" class="single-only">Trim & speed</button>
             <button type="button" data-page="sound" aria-controls="sound" aria-pressed="false">Audio</button>
@@ -701,7 +699,7 @@
           <div id="place" class="stack" hidden></div>
           <div id="donorTools" class="stack" hidden></div>
           <div id="delivery" class="stack" hidden></div>
-          <small id="skipLook" hidden>Lossless copy skips effects and exports MP4. Disable it in File to apply adjustments.</small>
+          <small id="skipLook" hidden>Active visual adjustments take priority over lossless copy and will be rendered. For an unchanged stream copy, select Original and reset Editing.</small>
         </section>
         <details id="more" hidden><summary>Settings</summary>
         <!-- DONOR IPHONE .MOV (APPLE MEBX TIMED METADATA GRAFTING) -->
@@ -791,7 +789,7 @@
                 <label for="shutter_blur">Shutter Motion Blur (tmix prev-frame blend)</label>
                 <span class="control-val" id="shutterVal">Off</span>
               </div>
-              <input id="shutter_blur" name="shutter_blur" type="range" min="0" max="0.40" step="0.02" value="0">
+              <input id="shutter_blur" name="shutter_blur" type="range" min="0" max="1.00" step="0.02" value="0">
             </div>
 
             <div class="control">
@@ -1047,7 +1045,7 @@
                 <label for="contrast">Contrast</label>
                 <span class="control-val" id="contrastVal">1.01</span>
               </div>
-              <input id="contrast" name="contrast" type="range" min="0.90" max="1.15" step="0.01" value="1.01">
+              <input id="contrast" name="contrast" type="range" min="0.50" max="1.50" step="0.01" value="1.01">
             </div>
 
             <div class="control">
@@ -1055,7 +1053,7 @@
                 <label for="saturation">Saturation</label>
                 <span class="control-val" id="satVal">1.01</span>
               </div>
-              <input id="saturation" name="saturation" type="range" min="0.90" max="1.20" step="0.01" value="1.01">
+              <input id="saturation" name="saturation" type="range" min="0.00" max="2.00" step="0.01" value="1.01">
             </div>
 
             <div class="control">
@@ -1099,7 +1097,7 @@
                 <label for="drift_px">Handheld Camera Drift</label>
                 <span class="control-val" id="driftVal">Off</span>
               </div>
-              <input id="drift_px" name="drift_px" type="range" min="0" max="4" step="1" value="0">
+              <input id="drift_px" name="drift_px" type="range" min="0" max="24" step="1" value="0">
             </div>
 
             <div class="control">
@@ -1356,7 +1354,7 @@
       const numClips = selectedFiles.length;
       if (mode === "batch") {
         const c = Math.max(1, Math.min(10, parseInt($("batch_count").value, 10) || 5));
-        const m = Math.max(0, Math.min(c, parseInt($("batch_mirrored").value, 10) || 0));
+        const m = $("hflip").checked ? c : Math.max(0, Math.min(c, parseInt($("batch_mirrored").value, 10) || 0));
         if (numClips > 1) {
           btnText.textContent = `🎲 Generate ${numClips * c} Videos (${numClips} clips × ${c} each)`;
         } else {
@@ -1512,7 +1510,8 @@
       $("customNameWrap").classList.toggle("hidden", isBatch);
       submitBtn.classList.toggle("batch-submit", isBatch);
       document.body.classList.toggle("batch-mode", isBatch);
-      openTools(isBatch ? "frame" : "texture");
+      openTools("texture");
+      document.dispatchEvent(new Event("visualadjustment"));
       updateReadouts();
       
       updateSubmitLabel();
@@ -1535,6 +1534,7 @@
         $("batch_mirrored").value = defaultMirroredFor(c);
         syncCountPills(c);
         updateSubmitLabel();
+        document.dispatchEvent(new Event("visualadjustment"));
       });
     });
 
@@ -1611,6 +1611,7 @@
         el.style.setProperty("--fill",100*(+el.value-el.min)/(el.max-el.min)+"%");
       });
       $("skipLook").hidden=mode==="batch" || !$("lossless_copy").checked;
+      $("batch_mirrored").readOnly = $("hflip").checked;
       const sb = parseFloat($("shutter_blur").value);
       $("shutterVal").textContent = sb === 0 ? "Off" : sb.toFixed(2);
       const lc = parseFloat($("lens_curve").value);
@@ -1718,6 +1719,7 @@
       }
       updateReadouts();
       setActivePresetButton(name);
+      document.dispatchEvent(new Event("visualadjustment"));
     }
 
     function randStep(min, max, step) {
@@ -1760,6 +1762,7 @@
       $("crf").value = randStep(18, 20, 1);
       updateReadouts();
       setActivePresetButton("custom");
+      document.dispatchEvent(new Event("visualadjustment"));
     });
 
     document.querySelectorAll(".preset-btn[data-preset]").forEach((btn) => {
@@ -1956,7 +1959,7 @@
       const entries = [];
       const raw = new FormData(form);
       raw.set("graft_donor", donorToggle.checked && donorEligible() ? "on" : "off");
-      for (const key of ["temporal_grain","native_mov","iphone_sideways","strip_x264_sei","clean_container"]) {
+      for (const key of ["temporal_grain","hflip","native_mov","iphone_sideways","strip_x264_sei","clean_container"]) {
         if (!$(key).checked) raw.set(key,"off");
       }
       for (const [k, v] of raw.entries()) {
@@ -2072,6 +2075,8 @@
         (s.donor_note ? ` • ${s.donor_note}` : "") +
         (s.hdr_note ? ` • ${s.hdr_note}` : "") +
         (s.res_note ? ` • ${s.res_note}` : "") +
+        (s.visual ? ` • ${s.visual}` : "") +
+        (s.render_note ? ` • ${s.render_note}` : "") +
         (data.tg_ok === false && data.tg_msg ? ` • TG: ${data.tg_msg}` : "");
 
       const actions = document.createElement("div");
@@ -2493,8 +2498,6 @@
 
     // Settings that Batch mode picks by itself (hidden while in Batch)
     const SINGLE_ONLY_FIELDS = [
-      "shutter_blur", "chroma_shift", "lens_curve", "split_tone",
-      "rotate_deg", "drift_px", "resample_pct", "target_fps",
       "speed", "trim_start", "trim_end", "audio_pitch", "audio_lowpass", "audio_tweak", "ambient_noise",
     ];
     SINGLE_ONLY_FIELDS.forEach((id) => {
@@ -2502,7 +2505,7 @@
       const wrap = el && el.closest(".control, .toggle-row");
       if (wrap) wrap.classList.add("single-only");
     });
-    ["secVisual", "secEncoder"].forEach((id) => { if ($(id)) $(id).classList.add("single-only"); });
+    ["secEncoder"].forEach((id) => { if ($(id)) $(id).classList.add("single-only"); });
 
     const groups = {
       texture:{grain:"Grain",sharpen:"Sharpness",grain_style:"Grain style",vignette:"Vignette",temporal_grain:"Vary grain per frame"},
@@ -2525,7 +2528,7 @@
     $("grain_style").options[1].textContent="Crisp film";
     $("fileOptions").append($("customNameWrap"));
     $("lossless_copy").closest("label").classList.add("single-only","wide");
-    for (const id of ["crop_pct","hflip","crf","strip_x264_sei","clean_container"]) {
+    for (const id of ["crf","strip_x264_sei","clean_container"]) {
       $(id).closest(".control,.toggle-row").classList.add("single-only");
     }
     $("deviceInfo").append($("metaFields"));
@@ -2543,7 +2546,7 @@
         $(tab.dataset.page).hidden=!selected;
         if(selected)$("resetPage").textContent="Reset "+tab.textContent.toLowerCase();
       }
-      $("resetPage").hidden=!groups[page] || mode==="batch";
+      $("resetPage").hidden=!groups[page] || (mode==="batch" && !["texture","color","motion","frame"].includes(page));
     }
     for(const button of $("looks").children) button.onclick=()=>openTools(button.dataset.page);
     $("resetPage").onclick=()=>{
@@ -2553,6 +2556,8 @@
         else el.value=value;
       }
       updateReadouts();
+      updateSubmitLabel();
+      document.dispatchEvent(new Event("visualadjustment"));
     };
     form.addEventListener("invalid",e=>{
       const panel=e.target.closest(".adjust-grid,.stack");
@@ -2572,6 +2577,7 @@
     function showDeviceInfo(){
       $("deviceNote").textContent=$("device_preset").selectedOptions[0]?.title || "";
     }
+    $("hflip").addEventListener("change",updateSubmitLabel);
     $("device_preset").addEventListener("change",showDeviceInfo);
     $("location_preset").querySelector('[value="miami"]').textContent="Miami, Florida";
     $("video_codec").options[0].textContent="Auto · {{ 'HEVC for iPhone' if hevc_available else 'H.264' }}";
@@ -2605,3 +2611,4 @@
   <script src="/static/delivery.js"></script>
 </body>
 </html>
+

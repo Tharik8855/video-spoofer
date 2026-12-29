@@ -287,6 +287,8 @@ def batch_start():
     count = parse_int(request.form.get("batch_count"), 5, 1, 10)
     default_mirrored = 2 if count >= 4 else (1 if count >= 2 else 0)
     mirrored_count = parse_int(request.form.get("batch_mirrored"), default_mirrored, 0, count)
+    if request.form.get("hflip") == "on":
+        mirrored_count = count
     intensity = request.form.get("batch_intensity", "crisp")
     if intensity not in {"crisp", "stealth", "balanced", "max"}:
         intensity = "crisp"
@@ -530,3 +532,4 @@ def batch_download_zip(batch_id: str):
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
+

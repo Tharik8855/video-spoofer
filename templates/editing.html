@@ -6,9 +6,13 @@
       <select id="sampleAt" aria-label="Sample position">
         <option value="0">Start</option><option value="50" selected>Middle</option><option value="100">End</option>
       </select>
+      <select id="previewOrientation" aria-label="Batch orientation to preview" hidden>
+        <option value="mirror" selected>Mirrored variant</option>
+        <option value="normal">Normal variant</option>
+      </select>
       <button type="button" class="mint" id="sampleBtn">Live preview</button>
     </div>
-    <div id="editStatus" role="status">Choose a clip to preview up to 3 seconds of Editing effects.</div>
+    <div id="editStatus" role="status">Choose a clip to preview up to 3 seconds of visual adjustments.</div>
     <div id="previewBody" hidden>
       <div class="wipe" id="liveWipe">
         <video playsinline muted id="preOriginal"></video><video playsinline muted id="preEdited"></video>
@@ -39,3 +43,4 @@
     <div id="editMessage" role="status"></div>
   </div>
 </details>
+
