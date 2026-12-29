@@ -1,6 +1,7 @@
 """Shared editing filters for full renders and interactive sample clips."""
 
 import math
+from fractions import Fraction
 
 
 def number(form, key, low=0, high=100):
@@ -32,7 +33,7 @@ def picture(form):
     temp = number(form, 'warmth', -100)/500
     tint = number(form, 'tint', -100)/500
     if temp or tint:
-        filters.append(f'colorbalance=rm={temp:.4f}:gm={tint:.4f}:bm={-temp:.4f}:pl=1')
+        filters.append(f'colorbalance=rm={temp:.4f}:gm={tint:.4f}:bm={-temp:.4f}:pl=0')
     shadows, mid, lights = [number(form, k, -100)/600 for k in ('shadows','mid','lights')]
     if shadows or mid or lights:
         filters.append(f"curves=all='0/0 0.25/{.25+shadows:.4f} 0.5/{.5+mid:.4f} 0.75/{.75+lights:.4f} 1/1'")
@@ -70,3 +71,59 @@ def sound(form):
     if enabled(form, 'normalize'):
         filters.extend(['loudnorm=I=-16:LRA=11:TP=-1.5', 'aresample=48000'])
     return filters
+
+
+
+# Explicit visual values supplied by the editor must win over automatic batch
+# defaults. Mirror is handled separately because a batch can mix orientations.
+VISUAL_FIELDS = (
+    "grain", "grain_style", "temporal_grain", "vignette", "crop_pct",
+    "brightness", "contrast", "saturation", "sharpen", "shutter_blur",
+    "chroma_shift", "lens_curve", "split_tone", "rotate_deg", "drift_px",
+    "resample_pct", "target_fps", "output_res",
+)
+VISUAL_NEUTRAL = {
+    "grain": 0, "vignette": 0, "crop_pct": 0, "brightness": 0,
+    "contrast": 1, "saturation": 1, "sharpen": 0, "shutter_blur": 0,
+    "chroma_shift": 0, "lens_curve": 0, "split_tone": 0, "rotate_deg": 0,
+    "drift_px": 0, "resample_pct": 100,
+}
+
+
+def visual_requested(form):
+    """Stream copy is only valid when no visual changes have been requested."""
+    for key, neutral in VISUAL_NEUTRAL.items():
+        try:
+            n = float(form.get(key, neutral))
+            if math.isfinite(n) and abs(n - neutral) > 1e-6:
+                return True
+        except (TypeError, ValueError):
+            pass
+    if (form.get("hflip") == "on" or form.get("target_fps", "orig") != "orig"
+            or form.get("output_res", "keep") != "keep"):
+        return True
+    return bool(picture(form) or number(form, "film", 0, 40) or enabled(form, "smooth"))
+
+
+def sensor_grain(grain, style, temporal):
+    """Map the 0–20 slider to a usable visible range of FFmpeg noise."""
+    if grain <= 0:
+        return []
+    strength = min(100, round(grain * 3))
+    # Gaussian luma noise for soft sensor grain; uniform luma noise for film.
+    # Avoid averaged noise (a), which made the old control almost imperceptible.
+    flags = "+".join(flag for flag in ("t" if temporal else "", "u" if style == "uniform" else "") if flag)
+    return ["format=yuv420p", f"noise=c0s={strength}" + (f":c0f={flags}" if flags else "")]
+
+
+def motion_filters(form, target_fps, source_fps):
+    """Interpolate to a higher FPS; otherwise blend neighboring frames."""
+    if not enabled(form, "smooth"):
+        return [f"fps={target_fps}"] if target_fps else []
+    try:
+        increasing = bool(target_fps) and float(Fraction(str(target_fps))) > float(Fraction(str(source_fps))) + 0.1
+    except (ValueError, ZeroDivisionError, TypeError):
+        increasing = False
+    if increasing:
+        return [f"format=yuv420p,framerate=fps={target_fps}:scene=8.2"]
+    return ["tmix=frames=2:weights='1 2'"] + ([f"fps={target_fps}"] if target_fps else [])

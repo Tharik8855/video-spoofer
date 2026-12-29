@@ -12,11 +12,14 @@ const editor = (() => {
   const hints = {
     Grade:"Adjust white balance and the middle of the tone curve.",
     Light:"Lower highlights to soften bright areas. Raise shadows to reveal dark tones.",
-    Grain:"Adds a layer over Texture grain. Leave colored grain off for monochrome.",
+    Grain:"Adds a film-grain layer over Texture grain. Leave colored grain off for monochrome.",
     Repair:"Use light sharpening after denoising to preserve natural edges.",
-    Motion:"Blends frames at the selected frame rate, using 30 fps for Original. The preview uses 30 fps.",
+    Motion:"Blends neighboring frames at the same or lower frame rate; interpolates frames when increasing FPS.",
     Audio:"These edits require an audio track and are skipped if you remove audio."
   };
+  const visualKeys = ["grain","grain_style","temporal_grain","vignette","crop_pct",
+    "brightness","contrast","saturation","sharpen","shutter_blur","chroma_shift",
+    "lens_curve","split_tone","rotate_deg","drift_px","resample_pct","target_fps","hflip"];
   const fields=[];
   const value = el => el.type==="checkbox" ? el.checked : el.value;
   function show(name) {
@@ -114,6 +117,25 @@ const editor = (() => {
       timer=setTimeout(render,500);
     }
   }
+  function previewOrientation(){
+    const count=Math.max(1,+$("batch_count").value||1);
+    const mirrored=mode==="batch"?($("hflip").checked?count:Math.max(0,Math.min(count,+$("batch_mirrored").value||0))):0;
+    $("previewOrientation").hidden=mode!=="batch"||mirrored===0||mirrored===count;
+    return mode==="batch"?(mirrored===count||(mirrored>0&&$("previewOrientation").value==="mirror")):$("hflip").checked;
+  }
+  $("previewOrientation").onchange=refreshVisualPreview;
+  function refreshVisualPreview(){
+    previewOrientation();
+    if(sample && !isProcessing){
+      clearTimeout(timer);
+      $("editStatus").textContent="Updating preview…";
+      timer=setTimeout(render,500);
+    }
+  }
+  form.addEventListener("input",e=>{
+    if(visualKeys.includes(e.target.id)||["batch_count","batch_mirrored"].includes(e.target.id))refreshVisualPreview();
+  });
+  document.addEventListener("visualadjustment",refreshVisualPreview);
   const left=$("preOriginal"),right=$("preEdited");
   function release(v){
     v.pause();if(v.src.startsWith("blob:"))URL.revokeObjectURL(v.src);
@@ -123,7 +145,7 @@ const editor = (() => {
     ++requestId;pending?.abort();pending=null;clearTimeout(timer);
     sample=null;originalStats=null;release(left);release(right);
     $("previewBody").hidden=true;$("playEdits").textContent="Play";
-    $("editStatus").textContent="Choose a clip to preview up to 3 seconds of Editing effects.";
+    $("editStatus").textContent="Choose a clip to preview up to 3 seconds of visual adjustments.";
   }
   function queue(){
     const select=$("sampleFile");select.length=0;
@@ -132,7 +154,7 @@ const editor = (() => {
     const i=selectedFiles.indexOf(current);
     if(i>=0)select.selectedIndex=i;
     else{stop();current=selectedFiles[0]||null;}
-    if(current&&!sample)$("editStatus").textContent="Preview up to 3 seconds of Editing effects before export.";
+    if(current&&!sample)$("editStatus").textContent="Preview up to 3 seconds of visual adjustments before export.";
   }
   const status=msg=>$("editStatus").textContent=msg;
   function compareStats(final){
@@ -153,6 +175,11 @@ const editor = (() => {
     const fd=new FormData();
     fd.append("video",file,"sample.mp4");fd.append("position",$("sampleAt").value);
     for(const {el} of fields)fd.append(el.name,el.type==="checkbox"?(el.checked?"on":"off"):el.value);
+    for(const key of visualKeys){
+      const el=$(key);
+      if(el)fd.set(key,el.type==="checkbox"?(el.checked?"on":"off"):el.value);
+    }
+    fd.set("hflip",previewOrientation()?"on":"off");
     const r=await fetch("/editing/"+stage,{method:"POST",body:fd,signal});
     if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||"Preview failed ("+r.status+").");
     return {blob:await r.blob(),stats:JSON.parse(r.headers.get("X-Studio-Stats"))};
@@ -170,7 +197,7 @@ const editor = (() => {
         sample=response.blob;originalStats=response.stats;
         left.src=URL.createObjectURL(sample);
       }
-      status("Rendering Editing effects…");
+      status("Rendering selected visual adjustments…");
       const result=await post("render",sample,signal);
       if(id!==requestId)return;
       const at=left.currentTime;
@@ -183,7 +210,7 @@ const editor = (() => {
       right.src=URL.createObjectURL(result.blob);
       $("previewBody").hidden=false;
       compareStats(result.stats);
-      status("Drag to compare. This reduced preview includes Editing only. Export also uses the other tools.");
+      status("Drag to compare. Preview uses the export visual filters at reduced resolution. Batch mirrored variants also follow Mirrored Included.");
     }catch(e){if(id===requestId)status(e.message)}
   }
   $("sampleBtn").onclick=()=>{clearTimeout(timer);if(!current)status("Select a clip, then click Live preview.");render()};
@@ -212,7 +239,7 @@ const editor = (() => {
   };
   $("editing").ontoggle=()=>{if(!$("editing").open)pause()};
   $("liveWipe").querySelector("input").oninput=e=>$("liveWipe").style.setProperty("--split",e.target.value+"%");
-  listPresets();changed(true);
+  listPresets();changed(true);previewOrientation();
   return {queue,pause};
 })();
 
@@ -242,3 +269,4 @@ function addImageWipe(container,before,after) {
   panel.lastElementChild.oninput=e=>panel.style.setProperty("--split",e.target.value+"%");
   container.append(panel);
 }
+

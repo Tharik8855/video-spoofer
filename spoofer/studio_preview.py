@@ -7,7 +7,7 @@ import tempfile
 from flask import Response, jsonify, request
 from .auth import require_pin
 from .media import probe_video, hdr_to_sdr_filter
-from .editing import picture, sound, grain_filters, enabled
+from .encoder import build_ffmpeg_command
 
 
 def metrics(info, size):
@@ -57,31 +57,39 @@ def install(app):
                 info = probe_video(src)
                 if not info['width']:
                     return jsonify(error="Could not read the selected video."), 400
-                cmd = ['ffmpeg','-nostdin','-v','error','-threads','2','-filter_threads','1']
-                vf, af = [], []
                 if stage == 'sample':
                     position = min(100,max(0,int(request.form.get('position',0))))
                     start = max(0,info['duration']-3)*position/100
-                    cmd += ['-ss',str(start)]
+                    vf = []
                     hdr = hdr_to_sdr_filter(info)
                     if hdr:
                         vf.append(hdr)
-                    vf += ["scale=512:512:force_original_aspect_ratio=decrease:force_divisible_by=2", "setsar=1", "fps=24"]
+                    vf += ["scale=512:512:force_original_aspect_ratio=decrease:force_divisible_by=2", "setsar=1", "format=yuv420p"]
+                    cmd = ['ffmpeg','-nostdin','-v','error','-threads','2','-filter_threads','1',
+                           '-ss',str(start),'-t','3','-i',src,'-map','0:v:0','-map','0:a:0?',
+                           '-map_metadata','-1','-map_chapters','-1','-vf',','.join(vf),
+                           '-c:v','libx264','-preset','veryfast','-threads','2','-crf','13',
+                           '-c:a','aac','-ar','48000','-ac','2','-t','3',
+                           '-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709',
+                           '-movflags','+faststart',dst]
                 else:
                     if max(info['width'],info['height']) > 512:
                         return jsonify(error="Reload the sample first."), 400
                     start = 0
-                    vf = picture(request.form)
-                    if enabled(request.form, 'smooth'):
-                        vf.append('format=yuv420p,framerate=fps=30:scene=8.2')
-                    vf.extend(grain_filters(request.form,info['width'],info['height']))
-                    af = sound(request.form)
-                cmd += ['-t','3','-i',src,'-map','0:v:0','-map','0:a:0?',
-                        '-map_metadata','-1','-map_chapters','-1','-vf',','.join(vf+['format=yuv420p'])]
-                if af and info['has_audio']:
-                    cmd += ['-af',','.join(af)]
-                cmd += ['-c:v','libx264','-preset','veryfast','-threads','2','-crf','16',
-                        '-c:a','aac','-ar','48000','-ac','2','-t','3','-movflags','+faststart',dst]
+                    # Run the same visual filters as a final export. Keep the
+                    # preview small, in its original orientation, and at sample
+                    # duration rather than applying delivery or trimming options.
+                    form = request.form.to_dict()
+                    form.update(device_preset="strip",native_mov="off",clean_container="off",
+                                video_codec="h264",custom_filename="",location_preset="off",
+                                graft_donor="off",lossless_copy="off",output_res="keep",
+                                bitrate_cap="crf_unlim",crf="13",speed="1",trim_start="0",
+                                trim_end="0",audio_pitch="0",audio_lowpass="20000",
+                                ambient_noise="off",audio_tweak="off",
+                                target_fps=form.get("target_fps","orig"))
+                    cmd, ctx = build_ffmpeg_command(src, folder, "sample", form, info)
+                    cmd[1:1] = ['-nostdin','-v','error']
+                    dst = ctx['outp']
                 subprocess.run(cmd, check=True, timeout=50, capture_output=True)
                 with open(dst,'rb') as result:
                     response = Response(result.read(), mimetype="video/mp4")
@@ -95,3 +103,4 @@ def install(app):
             return jsonify(error="Preview could not be rendered. Try a different sample."), 422
         except (OSError, ValueError, subprocess.TimeoutExpired):
             return jsonify(error="Preview unavailable. Check the file or try a shorter clip."), 422
+

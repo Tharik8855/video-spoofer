@@ -88,6 +88,7 @@ def probe_video(path: str) -> dict:
         "color_transfer": "",
         "color_primaries": "",
         "audio_channels": 0,
+        "frame_rate": "0/1",
     }
     result = subprocess.run(
         [
@@ -127,6 +128,7 @@ def probe_video(path: str) -> dict:
                         pass
             if abs(rotation) % 180 == 90:
                 w, h = h, w
+            meta["frame_rate"] = s.get("avg_frame_rate") or s.get("r_frame_rate") or "0/1"
             meta["width"] = w
             meta["height"] = h
             meta["video_codec"] = (s.get("codec_name") or "").lower()
@@ -216,3 +218,4 @@ def make_before_after(src: str, out_video: str, ctx: dict, video_info: dict, des
             after_pre = "transpose=1"
     ok_a = extract_preview_frame(out_video, os.path.join(dest_dir, "after.jpg"), after_t, after_pre)
     return ok_b and ok_a
+
